@@ -204,3 +204,15 @@ Same 11 assemblies, seed 42, B1 and B2 reverted. Comparison script and full outp
 
 See [`bug_log.md`](bug_log.md): P2-07 to P2-09 (fixed, InterPro stage only), P2-R1 to P2-R3 (logged, not changed),
 plus the CSV/XLSX RefSeq gene mismatch (P2-R4).
+
+## Decisions needed at checkpoint 2
+
+1. **InterPro-stage fixes P2-07..P2-09** were made without asking first, because they are parsing/listing bugs with
+   clear evidence and do not touch candidate detection. Keep them? (They only add annotations for 6 regions.)
+2. **P2-R1** (AUGUSTUS run twice on the reference, 60% of the wall time): run once in Phase 3? Same predictions.
+3. **P2-R4** (CSV and XLSX use different overlap rules for RefSeq genes): use one rule in Phase 3? Changes the gene
+   lists and `all_candidate_genes.txt` (GO input), not the regions.
+4. **B24 / chromosome-start candidates** (now dropped with a warning after the B1 fix): fix in Phase 3?
+5. **Baseline for Phase 3**: the outputs of job 139006628 (frozen copy) plus the InterPro re-run
+   (`interpro_rerun_20261207_014157`) as the reference for `interpro_annotation.xlsx`.
+6. Memory: the full pipeline needs ~27 GB with 4 parallel InterProScan runs; request 64–80 GB in later runs.
