@@ -1,6 +1,6 @@
 # Phase 2: test run of the original pipeline (10 genomes)
 
-Status: **baseline run finished** (2026-12-07). The B1/B2 comparison run is still to be added.
+Status: **baseline run finished** (2026-12-07). The B1/B2 comparison run (job 139007260, started 03:03 EST) is still to be added.
 
 ## Goal
 
@@ -152,9 +152,15 @@ None of the 13 RefSeq genes annotated as "HET domain" / "HET-C" lies in a candid
 | Regions with a protein FASTA | 30 (g5296.t1 skipped: no reference gene in the clinker data) | 30 (same) |
 | Regions with an InterProScan result | 23 (1 empty) | 30 (g5778.t1-g5779.t1 empty: no Pfam hit) |
 | FASTA records empty / with comment text | 16 / 10+ | 0 / 0 |
+| Regions / rows in `interpro_annotation.xlsx` | 24 / 94 | 30 / 111 |
 | `interpro_annotation.xlsx` md5 | `b7bb4e9c44aaf77e0068fcf93c9d9ce8` | `fb1066f097dd7c0b4212e5547864a722` |
 
 Re-run output: `test/aspergillus_fumigatus/interpro_rerun_20261207_014157/`.
+
+The 6 regions that were missing from the baseline table and are now annotated: g1534.t1-g1536.t1, g4143.t1-g4145.t1,
+g5230.t1-g5231.t1, g7316.t1-g7318.t1, g8329.t1, g8606.t1. In the other 24 regions the domain sets are unchanged
+(including the MAT and hetE regions); only g8092.t1 has one row fewer for the divergent allele, with the same domains.
+g5778.t1-g5779.t1 runs to completion but its 17 proteins have no Pfam hit.
 
 ### Problems found during the run
 
