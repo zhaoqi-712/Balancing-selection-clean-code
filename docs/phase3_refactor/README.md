@@ -102,6 +102,7 @@ interval difference < 250%, 7 + 15 assemblies, extend 5 kb, clinker identity 0.3
 | B24 / P2-N1 | flank windows from the first and last gene IDs of the region instead of coordinates | regions at the start of a sequence are no longer lost with "not found"; a region at the last gene no longer uses itself as downstream flank; regions without flank genes on one side are dropped with that reason |
 | P2-R4 | `genomic_region_genes.csv` and `all_candidate_genes.txt` use interval overlap; gene list sorted | RefSeq genes that contain the whole region are now listed (and go into the GO input) |
 | new | `results/dropped_candidate_regions.tsv` | every candidate region that was not kept, with the reason |
+| P3-Q1 (approved 2026-12-07) | InterPro domains of each protein are ordered by position (N- to C-terminal) before the annotation table is built; rows are sorted by assembly before grouping | `interpro_annotation.xlsx` no longer depends on InterProScan's row order: the same domains always form one row, and `assembly_id` lists are sorted. Domain content per assembly is unchanged |
 
 ## Tests
 
@@ -227,15 +228,16 @@ order of the domain/IPR/GO lists, and one (g8576 ref) in the representative
 assembly, because the legacy table code groups by the string of the domain
 list and takes the first assembly it sees (see open questions).
 
-## Open questions for Eric
+## Questions raised in this phase
 
-1. `interpro_annotation.xlsx` depends on the row order of InterProScan output,
-   which changes between runs: domain lists are grouped as strings in the
-   order they appear, so the same domains in a different order give a separate
-   row (g8092.t1 diver_allele: 4 rows vs 3), and the listed assembly is the
-   first one seen. Sorting the domain, IPR and GO lists before grouping would
-   make the table stable. This changes the table layout, so it is not done
-   without approval.
+1. `interpro_annotation.xlsx` depended on the row order of InterProScan output,
+   which changes between runs (InterProScan is multi-threaded; six TSV files
+   differed only in row order between runs 1 and 2 with identical protein
+   input). Domain lists were grouped as strings in the order they appear, so
+   the same domains in a different order gave a separate row (g8092.t1
+   diver_allele: 4 rows vs 3), and the assembly list order varied. Fixed
+   (P3-Q1, approved by Eric): domains are ordered by position on the protein,
+   assemblies are sorted before grouping.
 2. clinker comparison direction (checked, no change proposed). About half of
    the pairwise comparisons now run in the other direction than in the thesis
    run, because inputs are sorted instead of `os.listdir` order. clinker's

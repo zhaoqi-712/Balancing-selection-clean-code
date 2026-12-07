@@ -306,7 +306,19 @@ def load_interpro(tsv: str) -> list[dict]:
             if row["source"] != "Pfam":
                 continue
             rows.append(row)
+    # InterProScan writes rows in a different order on every run (it is multi-threaded). Order the
+    # domains of each protein by position (N- to C-terminal) so that the annotation table is stable.
+    rows.sort(key=_domain_order)
     return rows
+
+
+def _domain_order(row: dict):
+    def as_int(value):
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return 0
+    return (row["seq_id"], as_int(row["start"]), as_int(row["end"]), row["domain_info"], row["domain_name"])
 
 
 def interpro_by_gene(rows: list[dict]) -> dict:
@@ -385,6 +397,8 @@ def annotation_table(candidate_dict: dict, annotation_path: str, refseq_by_regio
             rows.append({**base, "domain_name": pipe_join(domains), "ipr_name": pipe_join(iprs),
                          "go_terms": pipe_join(gos)})
     df = pd.DataFrame(rows)
+    # Sort by assembly first so that the assembly_id and gene lists of each group are in a fixed order.
+    df = df.sort_values(["genomic_region", "assembly_id"], kind="mergesort").reset_index(drop=True)
     keys = ["genomic_region", "RefSeq_genes", "ref_included", "assembly_label", "domain_name", "ipr_name", "go_terms"]
     df2 = df.groupby(keys, dropna=False).agg({"assembly_id": list, "gene": list}).reset_index()
     df2["assembly_number"] = df2["assembly_id"].apply(len)

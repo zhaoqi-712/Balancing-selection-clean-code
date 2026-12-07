@@ -150,3 +150,41 @@ def test_annotation_table_matches_legacy(tmp_path, legacy):
     old.output_annotation_results(cand, str(ann), old.build_region_to_genes(str(xlsx)), str(tmp_path / "old.xlsx"))
     interpro.annotation_table(cand, str(ann), interpro.refseq_genes_by_region(str(xlsx)), str(tmp_path / "new.xlsx"))
     pd.testing.assert_frame_equal(pd.read_excel(tmp_path / "old.xlsx"), pd.read_excel(tmp_path / "new.xlsx"))
+
+
+def _write_table(tmp_path, tag, tsv_lines, cand, xlsx):
+    ann = tmp_path / f"ann_{tag}"
+    ann.mkdir()
+    (ann / "r1_protein.tsv").write_text("".join(tsv_lines))
+    out = tmp_path / f"{tag}.xlsx"
+    interpro.annotation_table(cand, str(ann), interpro.refseq_genes_by_region(str(xlsx)), str(out))
+    return pd.read_excel(out)
+
+
+def test_annotation_table_independent_of_interproscan_row_order(tmp_path):
+    """Same domains listed in another order by InterProScan give the same table, and assemblies with the
+    same domains are grouped into one row (domains ordered by position on the protein)."""
+    def line(asm, label, gene, pf, name, start, end):
+        return (f"r1__{asm}__{label}__{gene}\tm\t500\tPfam\t{pf}\t{name}\t{start}\t{end}\t1e-9\tT\td\t"
+                f"IPR{pf}\tIpr{name}\t-\t-\n")
+    domains = [("PF1", "DomA", 10, 60), ("PF2", "DomB", 100, 180), ("PF3", "DomC", 250, 300),
+               ("PF1", "DomA", 320, 370)]
+    asms = ["GCA_9.1", "GCA_2.1", "GCA_5.1"]
+    rows = [line(a, "diver_allele", "g4", *d) for a in asms for d in domains]
+    cand = {"r1": {a: {"assembly_label": "diver_allele", "included_genes": ["g4.t1.cds"],
+                       "ref_included": "up 0, down 0"} for a in asms}}
+    xlsx = tmp_path / "fc.xlsx"
+    pd.DataFrame({"genomic_region": ["r1"], "RefSeq_genes": ["['AFUA_1']"]}).to_excel(xlsx, index=False)
+
+    tables = []
+    for seed in range(4):
+        shuffled = rows[:]
+        random.Random(seed).shuffle(shuffled)
+        tables.append(_write_table(tmp_path, f"s{seed}", shuffled, cand, xlsx))
+    for t in tables[1:]:
+        pd.testing.assert_frame_equal(tables[0], t)
+    table = tables[0]
+    assert len(table) == 1
+    assert table.loc[0, "domain_name"] == "['DomA', 'DomB', 'DomC', 'DomA']"
+    assert table.loc[0, "assembly_id"] == "['GCA_2.1', 'GCA_5.1', 'GCA_9.1']"
+    assert table.loc[0, "assembly_number"] == 3
