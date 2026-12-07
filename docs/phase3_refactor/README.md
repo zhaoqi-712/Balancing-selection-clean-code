@@ -214,7 +214,7 @@ These are exactly the four genes that were in the xlsx but not in the CSV
 gains the same four genes and is now written sorted.
 
 **Dropped regions.** The new `results/dropped_candidate_regions.tsv` lists 17
-candidate regions: 7 "empty allele group", 6 "flank depth", 2 "too few
+candidate regions: 7 "empty allele group", 5 "flank depth", 2 "too few
 assemblies", 1 "small allele group" and 2 "at sequence end". It also explains
 the phase 2 B1/B2 question: g3230.t1-g3232.t1 is dropped because its
 reference allele group has only 1 assembly (minimum 1.10 → 2); with the
@@ -236,8 +236,16 @@ list and takes the first assembly it sees (see open questions).
    first one seen. Sorting the domain, IPR and GO lists before grouping would
    make the table stable. This changes the table layout, so it is not done
    without approval.
-2. clinker identity/similarity are not symmetric, and the legacy code used
-   whichever direction `os.listdir` produced. Inputs are now sorted, so the
-   direction is fixed, but the values used by the InterPro anchor search may
-   differ from the thesis run for about half of the pairs. Taking the maximum
-   (or mean) of both directions would remove the dependency. Not changed.
+2. clinker comparison direction (checked, no change proposed). About half of
+   the pairwise comparisons now run in the other direction than in the thesis
+   run, because inputs are sorted instead of `os.listdir` order. clinker's
+   identity (matches / alignment columns without double gaps, global
+   alignment, BLOSUM62) is symmetric except when several alignments share the
+   best score and Biopython returns a different first one. With clinker's
+   aligner settings, 11 of 300 random protein pairs gave different values in
+   the two directions, all unrelated pairs (identity 0.14-0.17, difference
+   <= 0.02); homologous pairs were identical. The thresholds used are 0.4 and
+   0.85, and `load_clinker_table` writes both directions with the same value.
+   The faithful run (sorted) and the phase 2 InterPro rerun (`os.listdir`
+   order) extracted identical proteins for all 30 regions, so the same anchor
+   and idiomorph genes were chosen.
