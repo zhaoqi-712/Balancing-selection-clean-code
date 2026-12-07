@@ -241,7 +241,10 @@ def find_position_seq(sequence_id, start, end, annotation_sorted, up_num, down_n
     down_position = 0
 
     for i in range(1, annotation_length):
-        if annotation_sequences[i - 1]["start"] <= start <= annotation_sequences[i]["start"]:
+        # B1 fix (phase 2): strict "<" on the left. With "<=", start == start of the first candidate
+        # gene k matched at both i=k and i=k+1, the last match won, and the upstream window became
+        # genes [k-4 .. k], i.e. it included the candidate gene itself. See docs/phase2_test_run/bug_log.md
+        if annotation_sequences[i - 1]["start"] < start <= annotation_sequences[i]["start"]:
             up_position = i
         if annotation_sequences[i - 1]["end"] <= end <= annotation_sequences[i]["end"]:
             down_position = i - 1
