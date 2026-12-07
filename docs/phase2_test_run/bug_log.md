@@ -43,14 +43,18 @@ and listed in `legacy/README.md`. Line numbers refer to the original files (comm
 
 ## Environment and helper-script issues (no pipeline code changed)
 
-### P2-04 · AUGUSTUS environment built for AVX-512 only
-- **Error**: none yet; a risk found during setup. The solver added `_x86_64-microarch-level=4` to `balsel-augustus`, so
-  its SuiteSparse libraries need AVX-512. AUGUSTUS ran on `cpu065` (Xeon Gold 6148), but the `cpu` partition mixes node
-  types, and a node without AVX-512 would stop AUGUSTUS with "illegal instruction" hours into the run.
-- **Cause**: micromamba picks the highest micro-architecture level the build host supports (the login node has AVX-512).
-- **Change**: `envs/augustus.yml` pins `_x86_64-microarch-level<=3` (AVX2); the environment is rebuilt. The launcher also
-  records the CPU model and AVX flags of the node in `run_info.yml`.
-- **Affects results?** No (same AUGUSTUS 3.5.0; only the SIMD build of a linear-algebra dependency).
+### P2-04 · AUGUSTUS environment marked for AVX-512 (x86-64-v4)
+- **Error**: none at run time; found during setup. The solver added `_x86_64-microarch-level=4` to `balsel-augustus`
+  because the login node (Xeon Gold 6130) supports AVX-512, and the `cpu` partition mixes node types.
+- **Cause and check**: the SuiteSparse binaries in the environment (`libsuitesparseconfig 7.10.1 h92d6892_7100102`)
+  declare `_x86_64-microarch-level >=3`, so they need AVX2 (x86-64-v3), not AVX-512; level 4 was chosen only because the
+  host supports it. AUGUSTUS ran on `cpu065` (Xeon Gold 6148). Pinning `_x86_64-microarch-level<=3` alone failed with
+  micromamba 2.10.0 (`Error parsing version "1.*^"`, also for `=3` and `=1`), because the host is detected as
+  `__archspec=x86_64_v4`.
+- **Change**: `envs/augustus.yml` pins `_x86_64-microarch-level<=3`, and `scripts/pegasus/setup_env.sh` exports
+  `CONDA_OVERRIDE_ARCHSPEC=x86_64_v3`, which solves (lock: `_x86_64-microarch-level=3=3_x86_64_v3`, same AUGUSTUS 3.5.0
+  build). The launcher records the node's CPU model and AVX flags in `run_info.yml`. Compute nodes still need AVX2.
+- **Affects results?** No.
 
 ### P2-05 · Selection table written with Windows line endings
 - **Error**: the last column of `assembly_selection.tsv` read `reason\r` in shell tools.

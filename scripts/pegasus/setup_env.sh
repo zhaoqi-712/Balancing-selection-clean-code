@@ -6,6 +6,10 @@
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "${REPO_DIR}/scripts/pegasus/common.sh"
+# Solve for x86-64-v3 (AVX2) even on an AVX-512 login node. Without this, micromamba 2.10 detects
+# __archspec=x86_64_v4, and the "_x86_64-microarch-level<=3" pin in envs/augustus.yml cannot be solved
+# (it fails with 'Error parsing version "1.*^"'). See docs/phase2_test_run/bug_log.md (P2-04).
+export CONDA_OVERRIDE_ARCHSPEC="${CONDA_OVERRIDE_ARCHSPEC:-x86_64_v3}"
 MAMBA_EXE="$(find_micromamba)"
 echo "micromamba: ${MAMBA_EXE} ($("${MAMBA_EXE}" --version)); root prefix: ${MAMBA_ROOT_PREFIX}"
 

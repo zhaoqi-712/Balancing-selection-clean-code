@@ -7,6 +7,6 @@ channels:
   - bioconda
 dependencies:
   - augustus
-  # Without this pin the solver picked x86-64-v4 (AVX-512) builds of SuiteSparse on Pegasus,
-  # which would crash with "illegal instruction" on compute nodes without AVX-512.
+  # Keep the micro-architecture metapackage at x86-64-v3 (AVX2) so the environment does not claim
+  # AVX-512. Needs CONDA_OVERRIDE_ARCHSPEC=x86_64_v3 on an AVX-512 host (set by setup_env.sh).
   - _x86_64-microarch-level<=3
