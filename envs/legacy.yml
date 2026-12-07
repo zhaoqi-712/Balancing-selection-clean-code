@@ -21,3 +21,4 @@ dependencies:
   - openjdk=11           # InterProScan 5 requires Java 11
   - perl
   - pytest
+  - pyyaml             # balsel configuration (phase 3)

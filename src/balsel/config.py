@@ -46,6 +46,9 @@ def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
     validate(cfg)
     if not cfg["assembly_list"]:
         cfg["assembly_list"] = os.path.join(cfg["base_path"], "genome_accessions", f"{cfg['species']}.txt")
+    # relative paths are relative to the working directory
+    cfg["assembly_list"] = os.path.abspath(cfg["assembly_list"])
+    cfg["base_path"] = os.path.abspath(cfg["base_path"])
     return cfg
 
 

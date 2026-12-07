@@ -1,0 +1,11 @@
+# Phase 3 check run: the phase 2 test set (10 A. fumigatus assemblies + Af293 GenBank copy, N = 11)
+# against the Af293 RefSeq reference, on Pegasus. All other settings are the defaults
+# (src/balsel/default_config.yml), which equal the thesis settings.
+species: aspergillus_fumigatus
+reference_genome: GCF_000002655.1
+augustus_species: aspergillus_fumigatus
+base_path: /scratch/martinlab/zhaoqi/balancing_selection/test_phase3
+assembly_list: data/accessions/aspergillus_fumigatus_test10.txt
+seed: 42
+interpro:
+  workers: 4
