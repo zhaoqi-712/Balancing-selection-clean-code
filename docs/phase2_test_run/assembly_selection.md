@@ -12,6 +12,8 @@ python scripts/select_assemblies.py af_report.jsonl --n 10 \
 
 Result: 424 assemblies → 10 selected, 403 eligible, 11 rejected; then Af293's GenBank copy is appended, so the list
 `data/accessions/aspergillus_fumigatus_test10.txt` has **N = 11**: 10 test strains + `GCA_000002655.1`.
+The table of all 424 assemblies with their status and reason is [`assembly_selection.tsv`](assembly_selection.tsv)
+(selected columns; md5 `fd57846a4c869898437c5978a9806ad6`, identical to the file on Pegasus).
 
 **Af293's own GenBank copy (`GCA_000002655.1`) is included** (Eric, 2026-12-07: include it in the depth calculation,
 because more genomes give a better depth estimate). This matches the thesis-era lists (decision D5). Consequences in the
