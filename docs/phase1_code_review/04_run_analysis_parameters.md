@@ -1,28 +1,28 @@
-# 4. `run_analysis.py` 参数说明
+# 4. `run_analysis.py` parameters
 
-定义位置：`run_analysis.py:290-346`。本表来自读代码 [代码]；示例值来自原仓库 `not_used/2_aspergillus_fumigatus.py` 旧启动脚本。命令行只暴露 9 个参数；所有数值阈值（见 `03_pipeline_logic.md` §3.0）都写死在 `run_whole_analysis()` 里，不能从命令行修改。
+Defined at `run_analysis.py:290-346`. This table comes from reading the code [code]; example values come from the old launcher `not_used/2_aspergillus_fumigatus.py` in the original repository. Only 9 arguments are exposed on the command line; every numeric threshold (see `03_pipeline_logic.md` §3.0) is hard-coded in `run_whole_analysis()` and cannot be changed from the command line.
 
-## 4.1 命令行参数
+## 4.1 Command-line arguments
 
-| 参数 | 必填 | 默认值 | 含义 | 示例值（A. fumigatus） |
+| Argument | Required | Default | Meaning | Example value (A. fumigatus) |
 |---|---|---|---|---|
-| `--reference_genome` | 是 | — | 参考基因组 accession。必须是 **RefSeq GCF**，因为需要 RefSeq GFF 里的 `locus_tag`、`protein_id`。同时用于拼出参考文件名 | `GCF_000002655.1`（来自 `not_used/2_aspergillus_fumigatus.py:9` 的旧启动脚本；[推测] 即 Af293 / ASM265v1，阶段 2 用 NCBI 核实） |
-| `--species` | 是 | — | 物种名，用于目录名 `{base_path}/{species}/`、assembly 列表文件名 `genome_accessions/{species}.txt`、BAM 名和结果文件名 | `aspergillus_fumigatus` |
-| `--augustus_species` | 是 | — | AUGUSTUS 的 `--species` 训练集名（`augustus --species=help` 可列出） | `aspergillus_fumigatus`（旧启动脚本中的值；[推测] AUGUSTUS 自带此训练集，阶段 2 核实） |
-| `--type_annotation_ref` | 否 | `mRNA` | RefSeq GFF 第 3 列中当作“基因”的类型 | `mRNA` |
-| `--type_annotation_augustus` | 否 | `transcript` | AUGUSTUS GFF 第 3 列中当作“基因”的类型 | `transcript` |
-| `--ID_ref_label` | 否 | `locus_tag` | RefSeq GFF 属性列中作为基因 ID 的键 | `locus_tag`（得到 `AFUA_1G00100`） |
-| `--ID_augustus_label` | 否 | `gene_id` | AUGUSTUS GFF 中 ID 的键。**实际上没有效果**：`read_gff_augustus()` 直接把整个属性列当 ID（`load_reference.py:126`） | `gene_id` |
-| `--key_words` | 否 | `None` | 过滤 GFF 行时必须同时出现的关键字（对 RefSeq 和 AUGUSTUS 两个 GFF 都生效） | 不填；或 `protein_coding` |
-| `--base_path` | 是 | — | 工作根目录。需事先放好 `{base_path}/genome_accessions/{species}.txt` | `/scratch/martinlab/zhaoqi/balancing_selection/test`（阶段 2 的测试目录） |
+| `--reference_genome` | yes | — | Reference assembly accession. Must be a **RefSeq GCF**, because the `locus_tag` and `protein_id` attributes of the RefSeq GFF are needed. Also used to build the reference file names | `GCF_000002655.1` (from the old launcher `not_used/2_aspergillus_fumigatus.py:9`; [guess] this is Af293 / ASM265v1, to be checked against NCBI in phase 2) |
+| `--species` | yes | — | Species name, used for the directory `{base_path}/{species}/`, the assembly list `genome_accessions/{species}.txt`, the BAM name and result file names | `aspergillus_fumigatus` |
+| `--augustus_species` | yes | — | AUGUSTUS `--species` training set (`augustus --species=help` lists them) | `aspergillus_fumigatus` (value in the old launcher; [guess] AUGUSTUS ships this training set, to be checked in phase 2) |
+| `--type_annotation_ref` | no | `mRNA` | Feature type in column 3 of the RefSeq GFF that counts as a "gene" | `mRNA` |
+| `--type_annotation_augustus` | no | `transcript` | Feature type in column 3 of the AUGUSTUS GFF that counts as a "gene" | `transcript` |
+| `--ID_ref_label` | no | `locus_tag` | Attribute key used as the gene ID in the RefSeq GFF | `locus_tag` (gives `AFUA_1G00100`) |
+| `--ID_augustus_label` | no | `gene_id` | ID key in the AUGUSTUS GFF. **Has no effect**: `read_gff_augustus()` uses the whole attribute column as the ID (`load_reference.py:126`) | `gene_id` |
+| `--key_words` | no | `None` | Keywords that must all appear in a GFF row for it to be kept (applies to both the RefSeq and AUGUSTUS GFF) | not set; or `protein_coding` |
+| `--base_path` | yes | — | Working root directory. `{base_path}/genome_accessions/{species}.txt` must exist beforehand | `/scratch/martinlab/zhaoqi/balancing_selection/test` (the phase 2 test directory) |
 
-## 4.2 必须事先准备的输入
+## 4.2 Inputs that must exist before running
 
-| 文件 | 内容 |
+| File | Content |
 |---|---|
-| `{base_path}/genome_accessions/{species}.txt` | 每行一个 assembly accession（`GCA_…` 或 `GCF_…`），不要有表头。行数即 N，决定所有深度阈值 |
+| `{base_path}/genome_accessions/{species}.txt` | One assembly accession per line (`GCA_…` or `GCF_…`), no header. The number of lines is N, which sets every depth threshold |
 
-## 4.3 运行示例
+## 4.3 Example
 
 ```bash
 python run_analysis.py \
@@ -32,9 +32,9 @@ python run_analysis.py \
   --base_path /scratch/martinlab/zhaoqi/balancing_selection/test
 ```
 
-## 4.4 隐含参数（写死在函数体内，阶段 3 建议移入 YAML 配置）
+## 4.4 Hidden parameters (hard-coded in the function body; phase 3 moves them into a YAML config)
 
-| 名称 | 值 | 位置 |
+| Name | Value | Location |
 |---|---|---|
 | `up_num` / `down_num` | 5 / 5 | `run_analysis.py:106-107` |
 | `assembly_num` / `assembly_num_interpro` | 7 / 15 | `:108-109` |
@@ -47,9 +47,10 @@ python run_analysis.py \
 | `min_overlap` | 100 | `:126` |
 | `identity_visualization` | "0.3" | `:128` |
 | `high_threshold` / `basic_threshold` / `ratio_threhold` | 0.85 / 0.4 / 0.6 | `:267-271` |
-| clinker 数据导出 identity | "0.01" | `:283` |
-| 区间长度差上限 | 250% | `analyze_position.py:606,609` |
-| 比对长度下限 | 0.9 × 参考长度 | `analyze_position.py:86` |
-| 锚点最多尝试基因数 | 4 | `load_clinker_csv.py:185` |
-| InterProScan 并行数 | 4 | `load_clinker_csv.py:528` |
-| `transfer_id`、`low_threshold` | True、0.6 | `:122`、`:269`（未使用） |
+| clinker data export identity | "0.01" | `:283` |
+| Maximum interval-length difference | 250% | `analyze_position.py:606,609` |
+| Minimum aligned length | 0.9 × reference length | `analyze_position.py:86` |
+| Maximum genes tried for an anchor | 4 | `load_clinker_csv.py:185` |
+| InterProScan parallel processes | 4 | `load_clinker_csv.py:528` |
+| `transfer_id`, `low_threshold` | True, 0.6 | `:122`, `:269` (unused) |
+| Random seed | none | `analyze_position.py:393`, `make_outputs.py` via `random.sample` |

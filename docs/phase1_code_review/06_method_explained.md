@@ -1,70 +1,70 @@
-# 6. 用通俗语言重讲这个方法
+# 6. The method in plain language
 
-括号里是出处：[论文 pN] 指你的论文，[代码] 指原仓库代码，[推测] 是我的推断。
+Sources in brackets: [thesis pN] is your thesis, [code] is the original repository code, [guess] is my inference.
 
-## 要找什么
+## What we are looking for
 
-**平衡选择**让一个位点上的两个或多个等位类型长期共存，而不是一个取代另一个 [论文 p6]。如果共存的时间足够长，等位类型之间会积累大量突变，最后连 DNA 序列都无法相互比对，这种高度分化的等位基因叫 **idiomorph** [论文 p6]。
+**Balancing selection** keeps two or more allele types at a locus side by side for a long time, instead of one replacing the other [thesis p6]. If they coexist long enough, the allele types accumulate so many mutations that even their DNA sequences no longer align with each other. Such highly divergent alleles are called **idiomorphs** [thesis p6].
 
-真菌里的经典例子 [论文 p7]：
+Classic examples in fungi [thesis p7]:
 
-- **mat 基因（交配型）**：只有不同 idiomorph 的个体才能交配，少数型更容易找到配偶，所以受负频率依赖选择而长期维持。
-- **het 基因（异核体不亲和）**：携带不同 idiomorph 的菌丝融合后细胞死亡，可以阻止病原在个体间传播；少数型更少被融合，因而受益。
+- **mat genes (mating type)**: only individuals with different idiomorphs can mate, so the rarer type finds partners more easily and is maintained by negative frequency-dependent selection.
+- **het genes (heterokaryon incompatibility)**: when hyphae carrying different idiomorphs fuse, the cells die. This can stop pathogens spreading between individuals, and the rarer type is fused less often and benefits.
 
-传统方法靠 SNP 和滑动窗口统计量来找平衡选择，但 idiomorph 之间根本比对不上，SNP 也就检测不到 [论文 p6]。你的方法就是为了补上这个盲区。
+Traditional methods find balancing selection with SNPs and sliding-window statistics, but idiomorphs do not align with each other at all, so SNPs cannot see them [thesis p6]. Your method fills this blind spot.
 
-所以目标特征是：**两侧基因在种内保守，中间这一段在一部分菌株里像参考、在另一部分菌株里截然不同，而且两种类型都不稀有。**
+So the target signature is: **the flanking genes are conserved within the species, the middle segment looks like the reference in some strains and completely different in others, and neither type is rare.**
 
-## 核心思路：把“多少菌株能比对上”当作信号
+## Core idea: use "how many strains align" as the signal
 
-1. **把很多菌株的完整基因组组装都比对到一个参考基因组上**（A. fumigatus 用 Af293）。minimap2 的 asm5 模式只接受约 5% 以内的序列差异 [论文 p9]。
-2. **数每个参考碱基被多少个菌株覆盖**，即“深度”[代码 `bedtools genomecov -d`]。
-   - 保守区：几乎所有菌株都比得上，深度接近 N。
-   - 平衡选择位点：和参考同型的菌株比得上，分化型比不上，深度只有一部分 [论文 p9, 图 1B]。
-   - 参考自己恰好是罕见型：深度很低。这类和保守区一样都不是目标 [论文 p9]。
-3. **深度在 N 的 20%–80% 之间的碱基算“中等深度”** [论文 p10；代码 `run_analysis.py:112-113`]。（你记得的 30–60% 与论文和代码都不符；你记忆里的 30% 可能来自后面“至少 30% 的组装能找到两侧锚点”那条规则 [推测]。）
-4. **把成片的中等深度碱基连成区域**：间隔 ≤2 bp 算连续 [论文 p10]，区域要长于 200 bp [代码，论文正文没写数值]。
-5. **找候选基因**：参考基因组用 AUGUSTUS 重新注释 [论文 p9]，与中等深度区域重叠 ≥100 bp 的基因算候选 [论文 p10]；代码另外要求基因长于 300 bp [代码]。
-6. **合并成候选位点**：相邻、或中间只隔一个基因的候选基因合并为一个区域 [论文 p10, 图 1D]，因为一个位点可能包含多个基因，比如 A. fumigatus 的两个 mat 基因 [论文 p14, 图 4C]。
+1. **Align the complete genome assemblies of many strains to one reference genome** (Af293 for A. fumigatus). minimap2's asm5 mode only accepts about 5% sequence divergence [thesis p9].
+2. **Count how many strains cover each reference base**, i.e. the "depth" [code `bedtools genomecov -d`].
+   - Conserved region: almost every strain aligns, depth close to N.
+   - Balancing-selection locus: strains of the reference type align, divergent strains do not, so only part of N [thesis p9, Fig 1B].
+   - The reference itself carries the rare type: very low depth. Like conserved regions, this is not a target [thesis p9].
+3. **Bases with depth between 20% and 80% of N are "intermediate depth"** [thesis p10; code `run_analysis.py:112-113`]. (The 30–60% you remembered matched neither the thesis nor the code, and you confirmed 20–80%. The 30% may come from the later rule "at least 30% of assemblies must have anchors on both sides" [guess].)
+4. **Join runs of intermediate-depth bases into regions**: gaps ≤2 bp count as continuous [thesis p10], and regions must be longer than 200 bp [code; the thesis text gives no number].
+5. **Find candidate genes**: the reference is re-annotated with AUGUSTUS [thesis p9]; genes overlapping intermediate-depth regions by ≥100 bp are candidates [thesis p10]; the code also requires genes longer than 300 bp [code].
+6. **Merge into candidate loci**: candidate genes that are adjacent, or separated by one gene, form one region [thesis p10, Fig 1D], because a locus may hold several genes, such as the two mat genes of A. fumigatus [thesis p14, Fig 4C].
 
-到这里得到的是“看起来像”的位点。
+At this point we have loci that "look right".
 
-## 验证：两侧必须能“夹住”
+## Validation: both sides must "clamp" the locus
 
-7. **看两边各 5 个基因的深度**。侧翼深度太低（<20%）的区域属于复杂区域、难以解释，排除 [论文 p10-11]。（代码只在两侧都低时才排除，论文的说法有两种读法，见 `07` #12。）
-8. **把菌株分成两组** [代码]：能把整个候选区完整比对上的是**参考型**，其余是**分化型**。
-9. **给每个菌株找锚点** [论文 p11, 图 2A]：在上游 5 个基因里，取这个菌株能比对上的**离候选区最远**的那个；下游同理。用比对的 CIGAR 换算出锚点在这个菌株基因组里的坐标。代码还要求两个锚点在同一条 contig 上，且锚点间距离与参考相比差异 <250% [代码，论文没写]。
-10. **数量检查**：能同时找到两侧锚点的菌株少于 30% 的区域被排除 [论文 p11]；代码还要求两组各 ≥10% N [代码]。
+7. **Check the depth of the 5 genes on each side.** Regions with very low flank depth (<20%) are complex and hard to interpret, and are excluded [thesis p10-11]. (The code only excludes when both sides are low; the thesis wording can be read two ways, see `07` #12. Per Eric's decision, the code behaviour is kept.)
+8. **Split strains into two groups** [code]: strains that align across the whole candidate region are the **reference type**; all others are the **divergent type**.
+9. **Find anchors for each strain** [thesis p11, Fig 2A]: among the 5 upstream genes, take the one **farthest from the candidate region** that this strain aligns to; the same downstream. The alignment's CIGAR converts the anchor to coordinates in this strain's genome. The code also requires both anchors on the same contig, and the anchor-to-anchor distance to differ from the reference by <250% [code; not in the thesis].
+10. **Count check**: regions where fewer than 30% of strains have anchors on both sides are excluded [thesis p11]; the code also requires each group to have ≥10% of N [code].
 
-通过的就是最终候选区域，写进 `{species}_final_candidates.xlsx`。
+Regions that pass are the final candidates, written to `{species}_final_candidates.xlsx`.
 
-## 看图和解读
+## Plots and interpretation
 
-11. **提取并画图** [论文 p11, 图 2B-D]：按锚点坐标把每个菌株的这一段（两侧再多取 5 kb [代码]）提出来，每组随机抽 7 个，加上参考基因组的同一段，用 AUGUSTUS 注释，再用 **clinker** 画基因排列对比图。
-12. **找 idiomorph 的边界并注释** [论文 p11-12, 图 2E-F]：用 clinker 计算所有基因两两的蛋白相似度，从候选区往外找第一个在两组大多数菌株中都高度保守的基因作为“保守侧翼基因”，取每个菌株两个保守侧翼基因之间的基因，提取蛋白序列，用 InterProScan 注释结构域，最后汇总。（这一步的具体阈值论文和代码不一致，见 `07` #27–#31。）
-13. **人工检查**：论文的结果部分是人工查看 clinker 图后挑出的典型例子 [论文 p14]。
+11. **Extract and plot** [thesis p11, Fig 2B-D]: using the anchor coordinates, extract this segment from each strain (plus 5 kb on each side [code]), draw 7 random strains per group, add the same segment of the reference, annotate with AUGUSTUS, and plot the gene arrangements with **clinker**.
+12. **Find the idiomorph boundaries and annotate them** [thesis p11-12, Fig 2E-F]: clinker computes pairwise protein similarity between all genes. Moving outward from the candidate region, the first gene that is highly conserved in most strains of both groups becomes the "conserved flanking gene". The genes between the two conserved flanking genes of each strain are taken, their protein sequences extracted and annotated with InterProScan, and the results summarised. (The thresholds of this step differ between the thesis and the code, see `07` #27–#31; the code values are kept.)
+13. **Manual review**: the results section of the thesis shows typical examples chosen after looking at the clinker plots by hand [thesis p14].
 
-## 一句话总结
+## One-sentence summary
 
-> 把很多菌株的基因组都对到 Af293 上，**只有 20–80% 的菌株能对上**的基因是候选；再要求**两侧有能比对上的基因可以当锚点**、**足够多的菌株两侧锚点都找得到**；最后把各菌株这一段抽出来用 clinker 画图、用 InterPro 看中间装了什么基因，人工判断。
+> Align many strains' genomes to Af293; genes where **only 20–80% of strains align** are candidates; then require **genes on both sides that align and can serve as anchors**, and **enough strains with anchors on both sides**; finally extract this segment from each strain, plot it with clinker, see which genes sit in the middle with InterPro, and judge by eye.
 
-## 论文里的主要结果（帮你回忆，均出自论文）
+## Main results in the thesis (as a reminder; all from the thesis)
 
-- 方法在 4 个物种上做了子抽样评估：输入 30 个基因组时灵敏度约 75–80%，>100 个时约 80–90%；10–20 个基因组时 FDR >0.1 [论文 p19]。所以阶段 2 只用 10 个基因组，**预期会有较多假阳性和漏检**。
-- 14 个物种中，候选基因占蛋白编码基因的 0.20–6.00%；**A. fumigatus 为 9,823 个基因中 65 个（0.66%）**[论文 p21 表 1]。
-- 阴性对照 A. niger（包含多个隐存种）有 43.70% 的基因被选中，说明**群体结构会造成大量假阳性** [论文 p21, p31]。
-- 候选结果的类型：idiomorph（包括 A. fumigatus 的 mat 基因，图 4C）、基因有无多态、Starship 转座子插入（A. fumigatus，图 5C）、三种以上 idiomorph、染色体倒位/易位、基因间区长度多态 [论文 p14-18]。
-- 已知问题：AUGUSTUS 与 RefSeq 注释不一致会导致误判（图 10）[论文 p18, p31]。
+- The method was evaluated by sub-sampling in 4 species: sensitivity was about 75–80% with 30 input genomes and about 80–90% with >100; FDR was >0.1 with 10–20 genomes [thesis p19]. Phase 2 uses only 10 genomes, so **expect many false positives and misses**. (Note: the thesis FDR values are computed with the wrong formula, see `08_figure11_metrics_check.md`; the corrected FDR at 10 genomes is higher.)
+- Across 14 species, candidate genes made up 0.20–6.00% of protein-coding genes; **A. fumigatus had 65 of 9,823 genes (0.66%)** [thesis p21, Table 1].
+- The negative control A. niger (which contains several cryptic species) had 43.70% of its genes selected, showing that **population structure causes many false positives** [thesis p21, p31].
+- Types of candidate result: idiomorphs (including the A. fumigatus mat genes, Fig 4C), gene presence/absence polymorphisms, Starship transposon insertions (A. fumigatus, Fig 5C), three or more idiomorphs, chromosomal inversions/translocations, length polymorphisms of intergenic regions [thesis p14-18].
+- Known issue: disagreements between AUGUSTUS and RefSeq annotations cause misclassification (Fig 10) [thesis p18, p31].
 
-## 方法的前提和局限
+## Assumptions and limitations of the method
 
-论文已写明的：
-- 群体结构（隐存种、强分化的亚群）会让“中等频率 + 高度分化”成为全基因组普遍现象 [论文 p31]。
-- 分化等位型以插入形式比对上时不降低深度，会漏检 [论文 p31]。
-- 组装碎片化的影响尚未评估 [论文 p29]。
-- 中等频率的分化等位型也可能来自近期正选择或基因流与选择的平衡，不一定是长期平衡选择 [论文 p27]。
+Stated in the thesis:
+- Population structure (cryptic species, strongly differentiated subpopulations) makes "intermediate frequency + high divergence" common across the genome [thesis p31].
+- A divergent allele that aligns as an insertion does not lower depth and is missed [thesis p31].
+- The effect of assembly fragmentation has not been evaluated [thesis p29].
+- A divergent allele at intermediate frequency may also come from recent positive selection or a balance between gene flow and selection, not necessarily long-term balancing selection [thesis p27].
 
-我从代码推出的（[推测]，阶段 2 验证）：
-- 只能看到“参考型 vs 其他”。如果参考所在的类型频率 <20% 或 >80%，就检测不到。
-- 抽样画图和 InterPro 时没有固定随机种子，每次运行抽中的菌株不同。
-- N 很小时（如 10），每组只需 1 个菌株就能通过，结果噪音较大。
+Inferred from the code ([guess], to be checked in phase 2):
+- Only "reference type vs everything else" is visible. If the reference's type has a frequency <20% or >80%, the locus cannot be detected.
+- No random seed was fixed for the plot and InterPro sampling, so each run draws different strains. (Fixed from phase 2 on.)
+- With a small N (e.g. 10), one strain per group is enough to pass, so results are noisy.
