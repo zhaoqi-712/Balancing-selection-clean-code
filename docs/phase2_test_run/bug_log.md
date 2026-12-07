@@ -1,0 +1,53 @@
+# Phase 2 bug log
+
+Each entry: **error → cause → change → does it affect results?** Code changes are in `legacy/input_merged_region/`
+and listed in `legacy/README.md`. Line numbers refer to the original files (commit `f7ffb5a`).
+
+## Changes made before the first run
+
+### P2-01 · Random sampling is not reproducible (B10)
+- **Error**: not a crash. `random.sample()` in `analyze_position.random_select_assembly()` (`:393`) had no seed, so the
+  assemblies drawn for clinker plots (7 + 7) and InterPro (≤15 + 15) changed on every run. A baseline could not be reproduced.
+- **Cause**: no `random.seed()` anywhere; in addition, the order of the lists being sampled comes from `set()` operations
+  (`analyze_position.py:208`, `:552`), whose order depends on Python's string-hash randomisation.
+- **Change**: `run_analysis.py` takes `--seed` (default 42) and calls `random.seed()` before the pipeline starts; the
+  launcher exports `PYTHONHASHSEED=0`. Commit `65cde0a`.
+- **Affects results?** Only which assemblies appear in the clinker plots and the InterPro tables. The candidate gene
+  list does not use random sampling. Approved by Eric (D3).
+
+### P2-02 · Upstream flank window shifted by one gene (B1)
+- **Error**: not a crash. For a candidate region whose first gene has index k, `find_position_seq()` returned the
+  upstream genes [k-4 … k], i.e. the candidate gene itself as the nearest "upstream" flank, and missed gene k-5.
+- **Cause**: `analyze_position.py:243-247` tests `genes[i-1].start <= start <= genes[i].start`. Because `start` equals
+  `genes[k].start`, the test is true for both `i = k` and `i = k+1`, and the last match wins (`up_position = k+1`).
+- **Change**: strict `<` on the left side, so only `i = k` matches. Commit `57cd255`.
+- **Evidence**: `tests/legacy/test_b1_upstream_window.py`. On the original code the test fails with
+  `['g6', 'g7', 'g8', 'g9', 'g10']` instead of `['g5', 'g6', 'g7', 'g8', 'g9']` for region g10–g11.
+  Thesis p11: "five upstream … genes".
+- **Affects results?** Yes. The mean upstream flank depth (filter at `:321-323`) and the farthest upstream anchor change
+  by one gene, so the extracted sequences, the 250% distance check and the group counts can change. A second run without
+  this fix measures the effect (see README). Approved by Eric (D4).
+
+### P2-03 · Contig names with "_" are cut, then matched as substrings (B2)
+- **Error**: not a crash. For a contig such as `scaffold_1` the pipeline extracted another contig's sequence.
+- **Cause**: `analyze_position.py:65-67` keeps only the last `_` field of the read name as the contig name
+  (`scaffold_1` → `1`, `NW_012345.1` → `012345.1`), and `make_outputs.py:168` looks it up with `seq in record.id`.
+- **Change**: keep the full read name (identical to the record ID in the renamed FASTA), match it exactly, and strip the
+  file prefix only when building output file names (`make_outputs.sequence_label()`). Commit `af38dd0`.
+- **Evidence**: `tests/legacy/test_b2_contig_names.py`. On the original code, with contigs `scaffold_12` and
+  `scaffold_1`, the read names are reduced to `['1', '12']` and extracting `scaffold_1` returns the `scaffold_12` sequence
+  (`CCCCCCCCCC` instead of `AAAAAAAAAA`).
+- **Affects results?** Only for assemblies whose contig names contain `_`. GenBank (GCA) contig accessions such as
+  `CM000169.1` or `JAxxxx010000001.1` have none, so for them the outputs, including file names, are identical.
+  Checked for the 10 selected assemblies in the run report. Approved by Eric (D4).
+
+## New findings (not changed; need Eric's decision)
+
+### P2-N1 · Downstream window includes the candidate gene when the region ends at the last gene of a sequence
+- Mirror image of B1, found while writing the B1 test. When the last candidate gene is the last transcript on its
+  sequence, `down_position` is set at `i = m` only (there is no `i = m+1`), so the downstream window is `[m]`, the
+  candidate gene itself. This affects only regions at the very end of a chromosome or contig. Not fixed (rule 2).
+
+## Errors during the run
+
+(filled in as the run proceeds)

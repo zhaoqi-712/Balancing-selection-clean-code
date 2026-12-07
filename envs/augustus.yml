@@ -1,0 +1,9 @@
+# AUGUSTUS for gene prediction on the reference and on extracted sequences.
+# Kept separate from envs/legacy.yml to avoid dependency conflicts; the launcher puts its
+# bin/ directory on PATH and sets AUGUSTUS_CONFIG_PATH.
+name: balsel-augustus
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - augustus

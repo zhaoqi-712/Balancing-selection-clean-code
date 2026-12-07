@@ -1,0 +1,23 @@
+# Environment for the legacy (thesis) pipeline, phase 2.
+# AUGUSTUS lives in a separate environment (envs/augustus.yml) because its Perl/Boost
+# dependencies tend to conflict with a recent Python. InterProScan 5.78-109.0 is installed
+# from the EBI tarball (scripts/pegasus/install_interproscan.slurm); this file provides its Java.
+# The exact solved versions are exported to envs/legacy.lock.yml after installation.
+name: balsel-legacy
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.13          # thesis used 3.13.7; >=3.12 required (PEP 701 f-string in merge_region.py)
+  - pandas
+  - openpyxl             # pandas .to_excel() for the .xlsx outputs
+  - pysam
+  - biopython
+  - minimap2
+  - samtools
+  - bedtools
+  - clinker-py
+  - ncbi-datasets-cli
+  - openjdk=11           # InterProScan 5 requires Java 11
+  - perl
+  - pytest
