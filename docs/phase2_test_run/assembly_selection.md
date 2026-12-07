@@ -10,7 +10,7 @@ python scripts/select_assemblies.py af_report.jsonl --n 10 \
     --table assembly_selection.tsv --list test10.txt
 ```
 
-Result: 424 assemblies → 10 selected, 403 eligible, 11 rejected; then Af293's GenBank copy is appended, so the list
+Result: 424 assemblies → 10 selected, 1 added (`GCA_000002655.1`, Af293's GenBank copy), 403 eligible, 10 rejected, so the list
 `data/accessions/aspergillus_fumigatus_test10.txt` has **N = 11**: 10 test strains + `GCA_000002655.1`.
 The table of all 424 assemblies with their status and reason is [`assembly_selection.tsv`](assembly_selection.tsv)
 (selected columns; md5 `fd57846a4c869898437c5978a9806ad6`, identical to the file on Pegasus).
@@ -44,13 +44,13 @@ Next 10 eligible (ranks 11–20): GCA_058972625.1 (eAF1436), GCA_040167795.1 (W7
 GCA_040142855.1 (47-10), GCA_040142875.1 (08-19-02-30), GCA_040142865.1 (47-4), GCA_040167805.1 (D141),
 GCA_040142955.1 (ATCC 46645), GCA_025118165.1 (IP_24), GCA_023620925.1 (M1650).
 
-## Rejected (11)
+## Rejected (10)
 
 | Reason | Accessions |
 |---|---|
 | No strain/isolate name (5) | GCA_949125545.1, GCA_949125165.1, GCA_949125185.1, GCA_988205085.1, GCA_988135765.1 |
 | NCBI atypical (3) | GCA_986281675.1 (564 bp, "genome length too small"), GCA_049901915.1 (XC6), GCA_003069565.1 (SPS-2, 33.4 Mb) |
-| Reference strain (2) | GCA_000002655.1, GCF_000002655.1 |
+| Reference strain (1) | GCF_000002655.1 (its GenBank copy GCA_000002655.1 is added back with `--add-accession`) |
 | Duplicate strain (1) | GCA_001643655.1 (IF1SW-F4; GCA_015586125.1 kept) |
 
 ## Notes
