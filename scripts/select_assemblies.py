@@ -10,6 +10,8 @@ Rules (applied in this order; every rejected assembly keeps its reason in the ou
   2. Drop assemblies NCBI flags as atypical, or whose ANI taxonomy check failed.
   3. Drop assemblies whose total length is outside --min-length/--max-length (Mb).
   4. Drop assemblies with CheckM completeness below --min-completeness (when reported).
+     NCBI reports CheckM and ANI only for some taxa; for A. fumigatus (datasets 18.42.0, Dec 2026) neither field is
+     present, so rules 2 (ANI part) and 4 do nothing there. The script prints a warning when that happens.
   5. Keep one assembly per strain/isolate: GenBank (GCA) before RefSeq (GCF), then the best rank.
   6. Rank by assembly level (Complete Genome > Chromosome > Scaffold > Contig), then contig N50
      (descending), then accession, and take the first --n.
@@ -152,13 +154,17 @@ def main(argv=None):
     order = {"selected": 0, "eligible": 1, "rejected": 2}
     rows.sort(key=lambda r: (order[r["status"]],) + rank_key(r))
     with open(a.table, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()), delimiter="\t")
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()), delimiter="\t", lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
     selected = [r["accession"] for r in rows if r["status"] == "selected"]
     with open(a.list, "w") as f:
         f.write("\n".join(selected) + "\n")
 
+    if all(r["checkm_completeness"] is None for r in rows):
+        print("WARNING: no assembly has CheckM completeness; the completeness filter was not applied", file=sys.stderr)
+    if all(not r["ani_status"] for r in rows):
+        print("WARNING: no assembly has an ANI taxonomy check; the ANI filter was not applied", file=sys.stderr)
     counts = {s: sum(r["status"] == s for r in rows) for s in order}
     print(f"{len(rows)} assemblies: {counts}", file=sys.stderr)
     if len(selected) < a.n:

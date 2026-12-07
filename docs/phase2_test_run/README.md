@@ -20,20 +20,33 @@ results. It reuses the AUGUSTUS annotation of the reference, so it is much short
 
 | Item | Value | Status |
 |---|---|---|
-| Reference | `GCF_000002655.1` (Af293, from the old launcher `not_used/2_aspergillus_fumigatus.py:9`) | to verify with `datasets summary` on Pegasus |
-| AUGUSTUS species | `aspergillus_fumigatus` | to verify in the AUGUSTUS config |
-| Assemblies | 10, chosen by `scripts/select_assemblies.py` from the NCBI report; list in `data/accessions/aspergillus_fumigatus_test10.txt`, full table in `assembly_selection.tsv` | pending |
+| Reference | `GCF_000002655.1` (from the old launcher `not_used/2_aspergillus_fumigatus.py:9`) | **verified**: Af293, ASM265v1, 29,384,958 bp, chromosomes `NC_007194.1`–`NC_007201.1` |
+| AUGUSTUS species | `aspergillus_fumigatus` | **verified**: present in AUGUSTUS 3.5.0 config |
+| Assemblies | 10, chosen by `scripts/select_assemblies.py` from the NCBI report; list in `data/accessions/aspergillus_fumigatus_test10.txt` | **done**, see [`assembly_selection.md`](assembly_selection.md) |
 | Seed | 42, `PYTHONHASHSEED=0` | set |
 
 Selection rules (`scripts/select_assemblies.py`): drop the reference strain Af293; drop NCBI-atypical assemblies,
 failed ANI checks, total length outside 26–33 Mb, CheckM completeness <90%; one assembly per strain (GenBank first);
 rank by assembly level, then contig N50.
 
+## Pegasus (checked 2026-12-06)
+
+- Rocky Linux 8.10; SLURM account `martinlab`, QOS `normal`.
+- Partitions: `cpu` (default, 14 days, 153 nodes, ≥8 CPUs and ≥96 GB per node, mixed CPU types), `nano` (30 min),
+  `gpu`, `superChip`, `viz`, `deus`. No `MaxMemPerNode`; default 4,000 MB per CPU.
+- `/scratch` and `/CCAS/home` are the same GPFS file system (2.0 PB, 306 TB free, no user quota). The motd says scratch
+  is not for archiving.
+- Compute nodes reach NCBI and EBI (test job on `nano`), so the pipeline can download inside the job.
+- micromamba 2.10.0 at `~/.local/bin/micromamba`.
+
 ## Environment
 
 - micromamba root: `/CCAS/home/g40849218/micromamba`
 - `envs/legacy.yml` (Python 3.13, pandas, pysam, Biopython, minimap2, samtools, bedtools, clinker, NCBI datasets,
   OpenJDK 11) and `envs/augustus.yml`; solved versions are exported to `envs/*.lock.yml`.
+- Solved versions (balsel-legacy): Python 3.13.18, pandas 3.1.2, numpy 2.5.5, pysam 0.24.1 (htslib 1.25),
+  Biopython 1.88, openpyxl 3.1.5, minimap2 2.31, samtools 1.25, bedtools 2.31.1, clinker-py 0.0.32,
+  ncbi-datasets-cli 18.42.0, OpenJDK 11.0.33.1. balsel-augustus: AUGUSTUS 3.5.0.
 - InterProScan 5.78-109.0, the final InterProScan 5 release (11 June 2026), from the EBI tarball
   (`scripts/pegasus/install_interproscan.slurm`). The pipeline calls the v5 command line, so InterProScan 6 is not a
   drop-in replacement. Sources: [release notes](https://interproscan-docs.readthedocs.io/en/v5/ReleaseNotes.html),
@@ -57,8 +70,8 @@ All values are **[guess]** from reading the code; the report replaces them with 
 | InterProScan, Pfam only, 4 processes | Java | < 1 h |
 
 SLURM request for the main job: **1 node, 8 CPUs, 48 GB RAM, 24 h**. Expected wall time 6–12 h.
-Disk: ~5 GB under the test directory; InterProScan unpacked size to be measured (expected tens of GB, installed under
-`/scratch/martinlab/zhaoqi/tools/`); environments ~3–5 GB under the micromamba root.
+Disk: ~5 GB under the test directory; InterProScan tarball 7.04 GB (unpacked size measured by the install job), under
+`/scratch/martinlab/zhaoqi/tools/`; environments ~3–5 GB under the micromamba root.
 
 ## How to run
 

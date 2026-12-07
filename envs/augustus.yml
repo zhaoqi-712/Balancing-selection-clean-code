@@ -7,3 +7,6 @@ channels:
   - bioconda
 dependencies:
   - augustus
+  # Without this pin the solver picked x86-64-v4 (AVX-512) builds of SuiteSparse on Pegasus,
+  # which would crash with "illegal instruction" on compute nodes without AVX-512.
+  - _x86_64-microarch-level<=3

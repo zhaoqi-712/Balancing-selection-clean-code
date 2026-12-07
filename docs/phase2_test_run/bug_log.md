@@ -41,6 +41,29 @@ and listed in `legacy/README.md`. Line numbers refer to the original files (comm
   `CM000169.1` or `JAxxxx010000001.1` have none, so for them the outputs, including file names, are identical.
   Checked for the 10 selected assemblies in the run report. Approved by Eric (D4).
 
+## Environment and helper-script issues (no pipeline code changed)
+
+### P2-04 · AUGUSTUS environment built for AVX-512 only
+- **Error**: none yet; a risk found during setup. The solver added `_x86_64-microarch-level=4` to `balsel-augustus`, so
+  its SuiteSparse libraries need AVX-512. AUGUSTUS ran on `cpu065` (Xeon Gold 6148), but the `cpu` partition mixes node
+  types, and a node without AVX-512 would stop AUGUSTUS with "illegal instruction" hours into the run.
+- **Cause**: micromamba picks the highest micro-architecture level the build host supports (the login node has AVX-512).
+- **Change**: `envs/augustus.yml` pins `_x86_64-microarch-level<=3` (AVX2); the environment is rebuilt. The launcher also
+  records the CPU model and AVX flags of the node in `run_info.yml`.
+- **Affects results?** No (same AUGUSTUS 3.5.0; only the SIMD build of a linear-algebra dependency).
+
+### P2-05 · Selection table written with Windows line endings
+- **Error**: the last column of `assembly_selection.tsv` read `reason\r` in shell tools.
+- **Cause**: `csv.DictWriter` defaults to `\r\n`.
+- **Change**: `lineterminator="\n"` in `scripts/select_assemblies.py`.
+- **Affects results?** No.
+
+### P2-06 · CheckM and ANI filters never applied
+- **Error**: none; `datasets` 18.42.0 returns no `checkm_info` or `average_nucleotide_identity` for any of the 424
+  A. fumigatus records, so those two filters in `scripts/select_assemblies.py` did nothing.
+- **Change**: the script now warns when a field is missing for every record, and `assembly_selection.md` says so.
+- **Affects results?** No change to the selection; the selected assemblies are all chromosome-level or complete.
+
 ## New findings (not changed; need Eric's decision)
 
 ### P2-N1 · Downstream window includes the candidate gene when the region ends at the last gene of a sequence
