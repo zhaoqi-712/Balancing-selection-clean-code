@@ -119,4 +119,125 @@ PYTHONHASHSEED=0 PYTHONPATH=src python -m pytest -q tests
 
 ## Pegasus runs
 
-(to be filled in)
+### Run 1: faithful port (job 139007412, commit 1102ebb)
+
+Same 10 assemblies, config `config/aspergillus_fumigatus_test10.yml`,
+`base_path` `/scratch/martinlab/zhaoqi/balancing_selection/test_phase3`.
+COMPLETED, exit 0, elapsed 1:47:44 (baseline: 2:57), TotalCPU 5:00:11,
+peak RSS about 25 GB (80 GB requested). The only ERROR lines in the log are 30
+InterProScan "Lookup version check failed" messages (harmless; the online
+lookup service runs a different version).
+
+Seconds per step:
+
+| step | s | step | s |
+|---|---|---|---|
+| download | 14.3 | sequences | 1300.5 |
+| align | 59.5 | clinker_plots | 496.9 |
+| annotate_reference | 2695.7 | interpro_sequences | 296.9 |
+| depth | 231.2 | clinker_data | 526.9 |
+| regions | 19.6 | interpro | 804.3 |
+| tables | 13.2 | | |
+
+`scripts/compare_outputs.py` against the phase 2 baseline snapshot
+(`test/runs/baseline_20261206_223400/outputs`):
+`same: 1593, present: 33, DIFFERENT: 101, DIFFERENT table: 1, ONLY IN NEW: 6`
+(`present` = html/bai/fai, existence only).
+
+Identical: BAM, assemblies, reference files including both AUGUSTUS runs,
+depth files, statistics, `candidate_data_summary.json`, the final candidates
+xlsx, `genomic_region_genes.csv`, and all 1557 extracted region `.fa`/`.gff3`
+files for clinker and InterPro.
+
+All differences are in the InterPro stage and have known causes:
+
+1. `protein_extraction/*_protein.fasta` (30 files) and
+   `interpro_annotation/*_protein.tsv` (9 different, 6 only in new): the
+   P2-07..09 parsing fixes. After sorting records, the fasta files equal the
+   phase 2 InterPro rerun (`interpro_rerun_20261207_014157`, which already had
+   the fixes); the tsv files equal it on columns 1-13 after sorting. The 6
+   new tsv files are regions where InterProScan failed in the baseline.
+2. `clinker_comparison/*_data.txt` and `transformed_clinker_data/*.csv`
+   (31 + 31 files): clinker inputs are now sorted; the legacy code used
+   `os.listdir` order. The set of unordered pairs and the row counts are the
+   same, but about half of the pairs swap query and target (39 of 78 for
+   g1387.t1), and clinker identity/similarity are not symmetric.
+3. `results/interpro_annotation.xlsx` (112 rows; rerun 111): follows from 1
+   and 2. Per (region, label) row counts match the rerun except g8092.t1
+   diver_allele (4 vs 3), because the legacy code groups rows by the string
+   of the domain list, so the same domains in another order form a separate
+   row. Other differences are the order of assembly and gene lists. Open
+   question for Eric; not changed.
+
+### Run 2: with the B24 and P2-R4 fixes (job 139007704, commit f7eba8d)
+
+The faithful outputs were first copied to
+`test_phase3_faithful/aspergillus_fumigatus` (job 139007703). Then
+`balsel run --from-step regions` in `test_phase3`. COMPLETED, exit 0, elapsed
+0:57:20, TotalCPU 3:23:12, peak RSS about 25 GB. Same log messages as run 1
+(InterProScan lookup warnings; `g5296.t1 did not find reference gene in
+clinker data`).
+
+| step | s |
+|---|---|
+| regions | 19.5 |
+| tables | 13.4 |
+| sequences | 1276.7 |
+| clinker_plots | 495.4 |
+| interpro_sequences | 287.0 |
+| clinker_data | 518.0 |
+| interpro | 815.8 |
+
+`compare_outputs.py` against run 1:
+`same: 1690, present: 33, DIFFERENT: 10, DIFFERENT table: 1, ONLY IN NEW: 1`.
+
+**Final candidates: unchanged.** `aspergillus_fumigatus_final_candidates.xlsx`
+and `candidate_data_summary.json` are identical (31 regions, 72 rows, same
+coordinates), and so are all extracted sequences, protein FASTA files and
+clinker tables. The two candidates near a sequence end that B24 is about
+(NC_007196.1:400-4431 and NC_007200.1:2018564-2054874) were not in the final
+set before either; they are now dropped with an explicit reason.
+
+**Gene lists (P2-R4).** `genomic_region_genes.csv` (results and
+statistics_data) changes only in `RefSeq_genes` / `RefSeq_gene_num`; four
+regions gain one gene each, none lose one (100 → 104 genes):
+
+| region | location | before → after | added |
+|---|---|---|---|
+| g1387.t1 | NC_007194.1:4615279-4616253 | 0 → 1 | AFUA_1G16900 |
+| g5349.t1 | NC_007198.1:258259-258708 | 0 → 1 | AFUA_5G01005 |
+| g7316.t1-g7318.t1 | NC_007199.1:2895932-2901321 | 3 → 4 | AFUA_6G11620 |
+| g8329.t1 | NC_007201.1:588907-589254 | 0 → 1 | AFUA_8G02250 |
+
+These are exactly the four genes that were in the xlsx but not in the CSV
+(P2-R4); the CSV and the xlsx now agree. `all_candidate_genes.txt` (GO input)
+gains the same four genes and is now written sorted.
+
+**Dropped regions.** The new `results/dropped_candidate_regions.tsv` lists 17
+candidate regions: 7 "empty allele group", 6 "flank depth", 2 "too few
+assemblies", 1 "small allele group" and 2 "at sequence end". It also explains
+the phase 2 B1/B2 question: g3230.t1-g3232.t1 is dropped because its
+reference allele group has only 1 assembly (minimum 1.10 → 2); with the
+upstream window of the unfixed code its grouping differed.
+
+**Other differences: row order only.** Six InterProScan TSV files differ only
+in row order (identical on columns 1-13 after sorting; same protein input).
+`interpro_annotation.xlsx` has 112 rows in both runs; 13 rows differ in the
+order of the domain/IPR/GO lists, and one (g8576 ref) in the representative
+assembly, because the legacy table code groups by the string of the domain
+list and takes the first assembly it sees (see open questions).
+
+## Open questions for Eric
+
+1. `interpro_annotation.xlsx` depends on the row order of InterProScan output,
+   which changes between runs: domain lists are grouped as strings in the
+   order they appear, so the same domains in a different order give a separate
+   row (g8092.t1 diver_allele: 4 rows vs 3), and the listed assembly is the
+   first one seen. Sorting the domain, IPR and GO lists before grouping would
+   make the table stable. This changes the table layout, so it is not done
+   without approval.
+2. clinker identity/similarity are not symmetric, and the legacy code used
+   whichever direction `os.listdir` produced. Inputs are now sorted, so the
+   direction is fixed, but the values used by the InterPro anchor search may
+   differ from the thesis run for about half of the pairs. Taking the maximum
+   (or mean) of both directions would remove the dependency. Not changed.
