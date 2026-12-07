@@ -8,7 +8,7 @@ import pytest
 
 from balsel import positions
 from balsel.config import default_config
-from conftest import make_annotation, random_annotation
+from balsel_helpers import make_annotation, random_annotation
 
 
 def ids(features):

@@ -4,7 +4,7 @@ import random
 import pytest
 
 from balsel import depth, gff, merge
-from conftest import random_annotation
+from balsel_helpers import random_annotation
 
 
 def write_depth(path, rng, seqs=("chr1", "chr2"), length=3000, n=11):
