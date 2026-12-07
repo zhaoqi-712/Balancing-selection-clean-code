@@ -1,0 +1,135 @@
+"""Download assemblies and the reference from NCBI, and align the assemblies to the reference.
+
+Ported from legacy ``prepare_alignment.py``.
+"""
+from __future__ import annotations
+
+import glob
+import os
+import shutil
+import zipfile
+
+from . import tools
+from .log import get_logger
+
+log = get_logger("download")
+
+
+def read_assembly_list(path: str) -> list[str]:
+    with open(path) as fh:
+        return [line.strip() for line in fh if line.strip()]
+
+
+def count_assemblies(path: str) -> int:
+    """Number of non-empty lines in the assembly list (N, used for the depth window)."""
+    return len(read_assembly_list(path))
+
+
+def download_genomes(assembly_list: str, assembly_dir: str) -> list[str]:
+    """Download every accession of ``assembly_list`` with NCBI datasets and keep the genomic FASTA as
+    ``<acc>_<original file name>``. Returns the accessions that failed."""
+    os.makedirs(assembly_dir, exist_ok=True)
+    tools.require("datasets")
+    failed = []
+    for acc in read_assembly_list(assembly_list):
+        log.info("Downloading %s", acc)
+        zip_path = os.path.join(assembly_dir, f"{acc}.zip")
+        try:
+            tools.run(["datasets", "download", "genome", "accession", acc, "--filename", zip_path,
+                       "--no-progressbar"])
+            with zipfile.ZipFile(zip_path) as zf:
+                members = [m for m in zf.namelist() if "genomic.fna" in m]
+                if not members:
+                    log.warning("No genomic .fna file in the download of %s", acc)
+                    failed.append(acc)
+                for member in members:
+                    target = os.path.join(assembly_dir, f"{acc}_{os.path.basename(member)}")
+                    with zf.open(member) as src, open(target, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                    prefix_fasta_headers(target)
+        except tools.subprocess.CalledProcessError:
+            log.error("Download failed for %s", acc)
+            failed.append(acc)
+        finally:
+            if os.path.exists(zip_path):
+                os.remove(zip_path)
+    return failed
+
+
+def header_prefix(filepath: str) -> str:
+    """Prefix added to every FASTA header: the file name without "genomic.fna"."""
+    filename = os.path.basename(filepath)
+    if filename.endswith("genomic.fna"):
+        return filename[: -len("genomic.fna")]
+    return os.path.splitext(filename)[0]
+
+
+def prefix_fasta_headers(filepath: str) -> None:
+    """Write ``>prefix + original header`` for every record, so that sequence names are unique across
+    assemblies in the BAM file. Safe to call twice: headers that already start with the prefix are
+    left alone (the thesis code added the prefix again on every run)."""
+    prefix = header_prefix(filepath)
+    tmp = f"{filepath}.tmp"
+    with open(filepath) as src, open(tmp, "w") as dst:
+        for line in src:
+            if line.startswith(">") and not line.startswith(">" + prefix):
+                line = ">" + prefix + line[1:]
+            dst.write(line)
+    os.replace(tmp, filepath)
+    log.info("Prefixed FASTA headers of %s with '%s'", os.path.basename(filepath), prefix)
+
+
+def download_reference(reference: str, ref_dir: str) -> tuple[str, str]:
+    """Download the reference genome FASTA and GFF3 to ``<ref_dir>/<reference>_genomic.{fna,gff}``."""
+    os.makedirs(ref_dir, exist_ok=True)
+    tools.require("datasets")
+    zip_path = os.path.join(ref_dir, f"{reference}.zip")
+    fasta = os.path.join(ref_dir, f"{reference}_genomic.fna")
+    gff = os.path.join(ref_dir, f"{reference}_genomic.gff")
+    found_fasta = found_gff = False
+    try:
+        tools.run(["datasets", "download", "genome", "accession", reference, "--filename", zip_path,
+                   "--include", "genome,gff3", "--no-progressbar"])
+        with zipfile.ZipFile(zip_path) as zf:
+            for member in zf.namelist():
+                if member.endswith("genomic.fna"):
+                    with zf.open(member) as src, open(fasta, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                    found_fasta = True
+                elif member.endswith("genomic.gff"):
+                    with zf.open(member) as src, open(gff, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                    found_gff = True
+    finally:
+        if os.path.exists(zip_path):
+            os.remove(zip_path)
+    if not (found_fasta and found_gff):
+        raise RuntimeError(f"reference download of {reference} is missing the FASTA or the GFF")
+    log.info("Reference saved: %s, %s", fasta, gff)
+    return fasta, gff
+
+
+def assembly_files(assembly_list: str, assembly_dir: str) -> list[str]:
+    """FASTA files in ``assembly_dir`` whose name contains an accession of the list (sorted)."""
+    names = read_assembly_list(assembly_list)
+    all_files = sorted(glob.glob(os.path.join(assembly_dir, "*.fna")) +
+                       glob.glob(os.path.join(assembly_dir, "*.fa")))
+    return [f for f in all_files if any(name in os.path.basename(f) for name in names)]
+
+
+def align_assemblies(assembly_list: str, ref_assembly: str, assembly_dir: str, bam: str,
+                     preset: str = "asm5", threads: int | None = None) -> str:
+    """minimap2 -ax <preset> --secondary=no | samtools sort, then index."""
+    tools.require("minimap2", "samtools")
+    os.makedirs(os.path.dirname(bam), exist_ok=True)
+    files = assembly_files(assembly_list, assembly_dir)
+    if not files:
+        raise RuntimeError(f"no assembly FASTA files found in {assembly_dir}")
+    log.info("Aligning %d assemblies to %s", len(files), ref_assembly)
+    thread_opt = f"-t {int(threads)} " if threads else ""
+    cmd = (f"minimap2 -ax {preset} --secondary=no {thread_opt}{ref_assembly} {' '.join(files)} "
+           f"| samtools view -bS - | samtools sort -o {bam}")
+    tools.run(["bash", "-o", "pipefail", "-c", cmd])
+    tools.run(["samtools", "index", bam])
+    log.info("Alignment written to %s", bam)
+    return bam

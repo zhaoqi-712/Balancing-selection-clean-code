@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "balsel"
+version = "0.3.0.dev0"
+description = "Find candidate regions under long-term balancing selection from genome assemblies aligned to a reference"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "pandas>=2.0",
+    "openpyxl>=3.1",
+    "pysam>=0.22",
+    "biopython>=1.80",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+balsel = "balsel.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+balsel = ["default_config.yml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

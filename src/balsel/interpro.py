@@ -1,0 +1,392 @@
+"""Idiomorph proteins and their InterPro (Pfam) domains. Ported from legacy ``load_clinker_csv.py``
+(with the phase 2 fixes P2-07, P2-08 and P2-09).
+
+For each region, clinker compares the AUGUSTUS genes of the reference region with those of every
+extracted assembly. The flank genes that are conserved (identity >= ``high_threshold``) in at least
+``ratio_threshold`` of both allele groups serve as anchors; the genes between the anchors in each
+assembly are the idiomorph genes. Their proteins are annotated with InterProScan.
+"""
+from __future__ import annotations
+
+import ast
+import glob
+import os
+from concurrent.futures import ProcessPoolExecutor, as_completed
+
+import pandas as pd
+
+from . import tools
+from .log import get_logger
+
+log = get_logger("interpro")
+
+
+# --- clinker comparison tables ----------------------------------------------------------------------
+
+def load_clinker_table(file_path: str, output_path: str) -> pd.DataFrame:
+    """Parse a clinker ``-o`` table into rows (both directions of every comparison) and save as CSV."""
+    data = []
+    current_title = None
+    with open(file_path) as fh:
+        for line in fh:
+            line = line.strip()
+            if " vs " in line:
+                current_title = line.split("vs")
+                query = current_title[0].strip().split("__")
+                region_name = query[0]
+                region_genes = region_name.split("-")
+                if len(region_genes) == 1:
+                    upstream_gene = downstream_gene = region_genes[0]
+                elif len(region_genes) == 2:
+                    upstream_gene, downstream_gene = region_genes
+                query_genome, query_label = query[1], query[4]
+                target = current_title[1].strip().split("__")
+                target_genome, target_label = target[1], target[4]
+                continue
+            if not line or line.startswith("-") or line.startswith("Query"):
+                continue
+            parts = line.split()
+            if len(parts) != 4:
+                continue
+            q, t, identity, similarity = parts
+            common = {"Comparison": current_title, "Genomic_region": region_name,
+                      "Upstream_gene": upstream_gene, "Downstream_gene": downstream_gene}
+            data.append({**common, "Query_genome": query_genome, "Query_label": query_label,
+                         "Target_genome": target_genome, "Target_label": target_label,
+                         "Query_gene": q, "Target_gene": t,
+                         "Identity": float(identity), "Similarity": float(similarity)})
+            data.append({**common, "Query_genome": target_genome, "Query_label": target_label,
+                         "Target_genome": query_genome, "Target_label": query_label,
+                         "Query_gene": t, "Target_gene": q,
+                         "Identity": float(identity), "Similarity": float(similarity)})
+    df = pd.DataFrame(data)
+    df.to_csv(output_path, index=False)
+    return df
+
+
+def transform_clinker_tables(input_path: str, output_path: str) -> None:
+    os.makedirs(output_path, exist_ok=True)
+    for name in sorted(os.listdir(input_path)):
+        if name.endswith(".txt"):
+            load_clinker_table(os.path.join(input_path, name),
+                               os.path.join(output_path, f"{name[:-4]}_transformed.csv"))
+    log.info("clinker tables converted, saved to %s", output_path)
+
+
+# --- anchor genes and idiomorph genes -----------------------------------------------------------------
+
+def count_similar_genes(df: pd.DataFrame, query_gene: str, threshold: float) -> dict:
+    """{assembly: best matching gene} for assemblies whose best hit to ``query_gene`` has identity >=
+    ``threshold``. ``query_gene`` is matched as a substring/regex of the gene name (thesis code)."""
+    df_gene = df[df["Query_gene"].str.contains(query_gene, na=False)]
+    similar = {}
+    for assembly in df_gene["Target_genome"].unique().tolist():
+        df_target = df_gene[df_gene["Target_genome"] == assembly]
+        best = df_target.loc[df_target["Identity"].idxmax()]
+        if best["Identity"] >= threshold:
+            similar[assembly] = best["Target_gene"]
+    return similar
+
+
+def search_anchor_gene(query_gene: str, df_ref: pd.DataFrame, df_diver: pd.DataFrame, orientation: str,
+                       ratio_threshold: float, high_threshold: float, basic_threshold: float, max_tries: int = 4):
+    """Walk outwards from the region's first (upstream) or last (downstream) gene and return, for the
+    first gene conserved in both groups, the matching gene per assembly (identity >= ``basic_threshold``)
+    and the number of genes tried. Gene names are sorted as text (thesis code)."""
+    local_genes = df_ref["Query_gene"].unique().tolist()
+    genes_sorted = sorted(local_genes, reverse=(orientation == "upstream"))
+    i = 0
+    for i in range(len(genes_sorted)):
+        if query_gene in genes_sorted[i]:
+            break
+    candidates = genes_sorted[i + 1:]
+
+    n_ref = len(df_ref["Target_genome"].unique())
+    n_diver = len(df_diver["Target_genome"].unique())
+    if n_ref * n_diver == 0:
+        return False, False, False
+
+    tries = 0
+    for gene in candidates:
+        tries += 1
+        if tries > max_tries:
+            break
+        ref_ratio = len(count_similar_genes(df_ref, gene, high_threshold)) / n_ref
+        diver_ratio = len(count_similar_genes(df_diver, gene, high_threshold)) / n_diver
+        if ref_ratio >= ratio_threshold and diver_ratio >= ratio_threshold:
+            return (count_similar_genes(df_ref, gene, basic_threshold),
+                    count_similar_genes(df_diver, gene, basic_threshold), tries)
+    return False, False, False
+
+
+def genes_between(df: pd.DataFrame, assembly: str, up_gene: str, down_gene: str) -> list[str]:
+    """Genes of ``assembly`` listed between the two anchor genes (order of first appearance in the
+    clinker table), or ["no_gene"]."""
+    genes = df[df["Target_genome"] == assembly]["Target_gene"].unique().tolist()
+    start_pos = end_pos = None
+    for i, gene in enumerate(genes):
+        if gene == up_gene:
+            start_pos = i + 1
+        if gene == down_gene:
+            end_pos = i
+    if start_pos is not None and end_pos is not None and start_pos < end_pos:
+        return genes[start_pos:end_pos]
+    return ["no_gene"]
+
+
+def idiomorph_genes(region: str, upstream_gene: str, downstream_gene: str, df_ref: pd.DataFrame,
+                    df_diver: pd.DataFrame, cfg: dict):
+    up_ref, up_diver, up_rank = search_anchor_gene(upstream_gene, df_ref, df_diver, "upstream",
+                                                   cfg["ratio_threshold"], cfg["high_threshold"],
+                                                   cfg["basic_threshold"], cfg["max_reference_gene_tries"])
+    down_ref, down_diver, down_rank = search_anchor_gene(downstream_gene, df_ref, df_diver, "downstream",
+                                                         cfg["ratio_threshold"], cfg["high_threshold"],
+                                                         cfg["basic_threshold"], cfg["max_reference_gene_tries"])
+    if not all([up_ref, up_diver, down_ref, down_diver]):
+        return False
+    info = []
+    for label, ups, downs, df in (("ref_allele", up_ref, down_ref, df_ref),
+                                  ("diver_allele", up_diver, down_diver, df_diver)):
+        for assembly, up_gene in ups.items():
+            if assembly not in downs:
+                continue
+            info.append({
+                "genomic_region": region,
+                "assembly_ID": assembly,
+                "assembly_label": label,
+                "ref_included": f"up {up_rank - 1}, down {down_rank - 1}",
+                "included_genes": genes_between(df, assembly, up_gene, downs[assembly]),
+            })
+    return info
+
+
+# --- proteins -----------------------------------------------------------------------------------------
+
+def find_file(folder: str, accession: str, suffix: str):
+    matches = glob.glob(os.path.join(folder, f"*{accession}*{suffix}"))
+    if not matches:
+        log.warning("Warning: No genome assembly found for %s", accession)
+        return False
+    return matches[0]
+
+
+def protein_from_augustus(gff_path: str, gene: str) -> str:
+    """Protein sequence of ``gene`` from the comments of an AUGUSTUS GFF3 file ("" if none)."""
+    start_header, end_header = f"start gene {gene}", f"end gene {gene}"
+    in_gene = in_seq = False
+    seq_lines: list[str] = []
+    with open(gff_path, encoding="utf-8-sig") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line.startswith("#"):
+                continue
+            if start_header in line:
+                in_gene = True
+                continue
+            if end_header in line:
+                break
+            if not in_gene:
+                continue
+            line = line.lstrip("# ").strip()
+            if line.startswith("protein sequence = ["):
+                first = line.split("[", 1)[1]
+                # P2-07 fix: a protein on one line ends with "]" on that line
+                if first.endswith("]"):
+                    seq_lines.append(first.rstrip("]"))
+                    in_seq = False
+                else:
+                    seq_lines.append(first)
+                    in_seq = True
+            elif in_seq:
+                if line.endswith("]"):
+                    seq_lines.append(line.rstrip("]"))
+                    in_seq = False
+                else:
+                    seq_lines.append(line)
+    return "".join(seq_lines).replace(" ", "").replace("\n", "")
+
+
+def write_proteins(annotation_dir: str, gene_info: dict, output_file: str) -> bool:
+    region = gene_info["genomic_region"]
+    accession = gene_info["assembly_ID"]
+    label = gene_info["assembly_label"]
+    genes = [g.split(".")[0] for g in gene_info["included_genes"]]
+    gff_path = find_file(annotation_dir, accession, ".gff3")
+    if not gff_path:
+        return False
+    for gene in genes:
+        protein = protein_from_augustus(gff_path, gene)
+        if not protein:
+            # P2-08 fix: no empty records ("no_gene" placeholder or gene without protein)
+            log.info("No protein sequence for %s %s %s %s, record not written", region, accession, label, gene)
+            continue
+        with open(output_file, "a", encoding="utf-8") as out:
+            out.write(f">{region}__{accession}__{label}__{gene}\n")
+            for i in range(0, len(protein), 60):
+                out.write(protein[i:i + 60] + "\n")
+    return True
+
+
+def region_proteins(table_csv: str, annotation_dir: str, protein_fasta: str, cfg: dict):
+    df = pd.read_csv(table_csv)
+    region = df.loc[0, "Genomic_region"]
+    upstream_gene = df.loc[0, "Upstream_gene"].split(".")[0]
+    downstream_gene = df.loc[0, "Downstream_gene"].split(".")[0]
+    df_ref_data = df[(df["Query_label"] == "ref_AUGUSTUS") &
+                     (df["Target_label"].isin(["ref_allele", "diver_allele"]))]
+    df_ref = df_ref_data[df_ref_data["Target_label"] == "ref_allele"]
+    df_diver = df_ref_data[df_ref_data["Target_label"] == "diver_allele"]
+    info = idiomorph_genes(region, upstream_gene, downstream_gene, df_ref, df_diver, cfg)
+    if info is False:
+        return False
+    if os.path.exists(protein_fasta):
+        os.remove(protein_fasta)
+    for gene_info in info:
+        write_proteins(annotation_dir, gene_info, protein_fasta)
+    log.info("Protein sequences of %s saved to %s", region, protein_fasta)
+    return info
+
+
+def all_region_proteins(transformed_path: str, sequence_path: str, protein_path: str, cfg: dict) -> dict:
+    os.makedirs(protein_path, exist_ok=True)
+    candidate_info = []
+    for name in sorted(os.listdir(transformed_path)):
+        region = name.split("_")[0]
+        info = region_proteins(f"{transformed_path}/{region}_data_transformed.csv", f"{sequence_path}/{region}",
+                               f"{protein_path}/{region}_protein.fasta", cfg)
+        if info is False:
+            log.warning("%s did not find reference gene in clinker data, skipping.", region)
+            continue
+        candidate_info.extend(info)
+    result: dict = {}
+    for info in candidate_info:
+        result.setdefault(info["genomic_region"], {})[info["assembly_ID"]] = info
+    return result
+
+
+# --- InterProScan ---------------------------------------------------------------------------------------
+
+def interproscan(fasta: str, output_base: str, applications: list[str], workdir: str) -> str:
+    final = f"{output_base}.tsv"
+    if os.path.exists(final):
+        log.info("InterProScan result exists, skipped: %s", final)
+        return final
+    cmd = ["interproscan.sh", "-f", "tsv", "-t", "p", "-i", fasta, "--goterms",
+           "-appl", ",".join(applications), "-b", output_base]
+    # cwd: InterProScan writes its temp/ folder into the working directory
+    done = tools.run(cmd, check=False, cwd=workdir)
+    if done.returncode != 0:
+        log.warning("InterProScan failed (exit status %d) for %s", done.returncode, fasta)
+    return final
+
+
+def run_interproscan_all(protein_path: str, annotation_path: str, applications: list[str], workers: int) -> None:
+    tools.require("interproscan.sh")
+    os.makedirs(annotation_path, exist_ok=True)
+    fastas = sorted(f for f in os.listdir(protein_path) if f.endswith(".fasta"))
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(interproscan, os.path.join(protein_path, f),
+                               os.path.join(annotation_path, f[:-len(".fasta")]), applications, annotation_path)
+                   for f in fastas]
+        for fut in as_completed(futures):
+            log.info("[InterPro Done] %s", fut.result())
+
+
+def load_interpro(tsv: str) -> list[dict]:
+    columns = ["seq_id", "md5", "length", "source", "domain_info", "domain_name", "start", "end", "evalue",
+               "status", "date", "ipr_accession", "ipr_name", "go_terms", "extra"]
+    rows = []
+    with open(tsv, encoding="utf-8-sig") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            row = dict(zip(columns, line.split("\t")))
+            row["go_terms"] = [t.strip("|") for t in row["go_terms"].split("(InterPro)") if t.strip("|")]
+            if row["source"] != "Pfam":
+                continue
+            rows.append(row)
+    return rows
+
+
+def interpro_by_gene(rows: list[dict]) -> dict:
+    result: dict = {}
+    for row in rows:
+        parts = row["seq_id"].split("__")
+        assembly, gene = parts[1], parts[3]
+        entry = result.setdefault(assembly, {}).setdefault(gene, {"domain_name": [], "ipr_name": [], "go_terms": []})
+        entry["domain_name"].append("unpredicted" if row["domain_name"] == "-" else row["domain_name"])
+        entry["ipr_name"].append("unpredicted" if row["ipr_name"] == "-" else row["ipr_name"])
+        entry["go_terms"].append("unpredicted" if row["go_terms"] == "-" else row["go_terms"])
+    return result
+
+
+def pipe_join(items) -> str:
+    return "" if len(items) == 0 else " | ".join(str(i) for i in items)
+
+
+def annotate_genes(assembly: str, genes: list[str], by_gene: dict):
+    domains, iprs, gos = [], [], []
+    for gene in genes:
+        gene_id = gene.split(".")[0]
+        if gene_id not in by_gene[assembly]:
+            domains.append("unpredicted")
+            gos.append("unpredicted")
+            iprs.append("unpredicted")
+            continue
+        entry = by_gene[assembly][gene_id]
+        domains.append(entry["domain_name"])
+        iprs.append(entry["ipr_name"])
+        gos.append(entry["go_terms"])
+    return domains, iprs, gos
+
+
+def refseq_genes_by_region(final_candidates_xlsx: str) -> dict:
+    df = pd.read_excel(final_candidates_xlsx)
+    result: dict = {}
+    for _, row in df.iterrows():
+        region = str(row["genomic_region"]).strip()
+        genes = row["RefSeq_genes"]
+        if isinstance(genes, str):
+            try:
+                genes = ast.literal_eval(genes)
+            except (ValueError, SyntaxError):
+                genes = []
+        elif pd.isna(genes):
+            genes = []
+        result.setdefault(region, []).extend(genes)
+    return result
+
+
+def annotation_table(candidate_dict: dict, annotation_path: str, refseq_by_region: dict, output_file: str) -> None:
+    rows = []
+    for name in sorted(os.listdir(annotation_path)):
+        if not name.endswith(".tsv"):
+            continue
+        region = name.split("_")[0]
+        region_info = candidate_dict[region]
+        refseq = pipe_join(refseq_by_region[region])
+        data = load_interpro(os.path.join(annotation_path, name))
+        if not data:
+            rows.append({"genomic_region": region, "RefSeq_genes": refseq, "ref_included": "", "assembly_id": "",
+                         "assembly_label": "", "gene": "", "domain_name": "unpredicted",
+                         "ipr_name": "unpredicted", "go_terms": "unpredicted"})
+            continue
+        by_gene = interpro_by_gene(data)
+        for assembly, info in region_info.items():
+            base = {"genomic_region": region, "RefSeq_genes": refseq, "ref_included": info["ref_included"],
+                    "assembly_id": assembly, "assembly_label": info["assembly_label"],
+                    "gene": pipe_join(info["included_genes"])}
+            if assembly not in by_gene:
+                rows.append({**base, "domain_name": "unpredicted", "ipr_name": "unpredicted",
+                             "go_terms": "unpredicted"})
+                continue
+            domains, iprs, gos = annotate_genes(assembly, info["included_genes"], by_gene)
+            rows.append({**base, "domain_name": pipe_join(domains), "ipr_name": pipe_join(iprs),
+                         "go_terms": pipe_join(gos)})
+    df = pd.DataFrame(rows)
+    keys = ["genomic_region", "RefSeq_genes", "ref_included", "assembly_label", "domain_name", "ipr_name", "go_terms"]
+    df2 = df.groupby(keys, dropna=False).agg({"assembly_id": list, "gene": list}).reset_index()
+    df2["assembly_number"] = df2["assembly_id"].apply(len)
+    df2.to_excel(output_file, index=False)
+    log.info("InterPro annotation table saved to %s (%d rows)", output_file, len(df2))

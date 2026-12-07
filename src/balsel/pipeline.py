@@ -1,0 +1,328 @@
+"""The pipeline: ordered steps, each with its outputs, and resume from finished steps.
+
+A finished step writes ``<main>/.balsel/<step>.json`` with a hash of the settings it depends on. On the
+next run a step is skipped when that file exists, the hash still matches and its outputs exist. Once a
+step runs, every later step runs too.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import pickle
+import random
+import shutil
+import subprocess
+import time
+from dataclasses import dataclass, field
+from typing import Callable
+
+from . import __version__, augustus, clinker, depth, download, gff, interpro, merge, positions, sequences, tables
+from .log import get_logger
+from .paths import Paths
+
+log = get_logger("pipeline")
+
+
+class Context:
+    """Settings, paths and lazily loaded shared data for one run."""
+
+    def __init__(self, cfg: dict):
+        self.cfg = cfg
+        self.paths = Paths.from_config(cfg)
+        self.assemblies = download.read_assembly_list(cfg["assembly_list"])
+        self.genome_num = len(self.assemblies)
+        self._cache: dict = {}
+
+    @property
+    def lower_limit(self) -> float:
+        return self.genome_num * self.cfg["depth"]["lower_fraction"]
+
+    @property
+    def upper_limit(self) -> float:
+        return self.genome_num * self.cfg["depth"]["upper_fraction"]
+
+    def annotation_refseq(self):
+        if "refseq" not in self._cache:
+            ann = self.cfg["annotation"]
+            self._cache["refseq"] = gff.load_annotation_refseq(self.paths.gff_refseq_filtered, ann["id_label_ref"],
+                                                               ann["type_ref"])
+        return self._cache["refseq"]
+
+    def annotation_augustus(self):
+        if "augustus" not in self._cache:
+            ann = self.cfg["annotation"]
+            self._cache["augustus"] = gff.load_annotation_augustus(
+                self.paths.gff_augustus_filtered, ann["id_label_augustus"], ann["type_augustus"])
+        return self._cache["augustus"]
+
+    def candidates(self):
+        """(candidate genes, merged candidate regions) from the region depth table."""
+        if "candidates" not in self._cache:
+            c = self.cfg["candidates"]
+            _, augustus_by_id = self.annotation_augustus()
+            self._cache["candidates"] = merge.candidate_regions(
+                self.paths.region_depth, self.lower_limit, self.upper_limit, augustus_by_id,
+                c["min_gene_length"], c["min_overlap"], c["merge_rank_distance"])
+        return self._cache["candidates"]
+
+    def summary(self):
+        if "summary" not in self._cache:
+            self._cache["summary"] = positions.load_json(self.paths.summary_json)
+        return self._cache["summary"]
+
+
+@dataclass
+class Step:
+    name: str
+    description: str
+    func: Callable[[Context], None]
+    outputs: Callable[[Paths], list[str]]
+    config_keys: list[str] = field(default_factory=list)
+    clean: Callable[[Paths], list[str]] = lambda p: []
+    enabled: Callable[[dict], bool] = lambda cfg: True
+
+
+# --- step functions -------------------------------------------------------------------------------------
+
+def step_download(ctx: Context) -> None:
+    p = ctx.paths
+    failed = download.download_genomes(ctx.cfg["assembly_list"], p.assembly_dir)
+    if failed:
+        raise RuntimeError(f"download failed for: {', '.join(failed)}")
+    download.download_reference(ctx.cfg["reference_genome"], p.ref_dir)
+
+
+def step_align(ctx: Context) -> None:
+    a = ctx.cfg["alignment"]
+    download.align_assemblies(ctx.cfg["assembly_list"], ctx.paths.ref_assembly, ctx.paths.assembly_dir, ctx.paths.bam,
+                              a["minimap2_preset"], a["minimap2_threads"])
+
+
+def step_annotate_reference(ctx: Context) -> None:
+    p, ann = ctx.paths, ctx.cfg["annotation"]
+    augustus.annotate_reference(p.ref_assembly, ctx.cfg["augustus_species"],
+                                ctx.cfg["augustus"]["parallel_reference_runs"])
+    subprocess.run(["samtools", "faidx", p.ref_assembly], check=True)
+    gff.extract_annotations(p.gff_refseq, p.gff_refseq_filtered, ann["type_ref"], ann["key_words"])
+    gff.extract_annotations(p.gff_augustus, p.gff_augustus_filtered, ann["type_augustus"], ann["key_words"])
+    gff.count_gff_features(p.gff_augustus)
+
+
+def step_depth(ctx: Context) -> None:
+    p, d = ctx.paths, ctx.cfg["depth"]
+    log.info("Assemblies N = %d; intermediate depth window %.2f-%.2f", ctx.genome_num, ctx.lower_limit,
+             ctx.upper_limit)
+    depth.calculate_depth_all(p.gene_depth, p.region_depth, p.bam, p.depth_tmp, p.gff_augustus_filtered,
+                              ctx.lower_limit, ctx.upper_limit, int(d["merge_distance"]), int(d["min_region_length"]))
+
+
+def step_regions(ctx: Context) -> None:
+    p = ctx.paths
+    gff.create_id_table(p.gff_refseq, p.id_dict, ctx.cfg["annotation"]["id_label_ref"], "CDS")
+    augustus_sorted, _ = ctx.annotation_augustus()
+    _, merged = ctx.candidates()
+    gene_depth = merge.read_depth_table(p.gene_depth)
+    summary = positions.analyze_candidates(merged, augustus_sorted, gene_depth, p.bam, ctx.assemblies, ctx.cfg,
+                                           ctx.genome_num)
+    positions.save_json(summary, p.summary_json)
+    ctx._cache["summary"] = positions.load_json(p.summary_json)   # same objects as later steps see
+
+
+def step_tables(ctx: Context) -> None:
+    p = ctx.paths
+    summary = ctx.summary()
+    refseq_sorted, _ = ctx.annotation_refseq()
+    augustus_sorted, _ = ctx.annotation_augustus()
+    tables.region_genes(summary, refseq_sorted, augustus_sorted, p.region_genes_csv, p.refseq_candidates_txt)
+    candidate_data, _ = ctx.candidates()
+    cds_dict = gff.csv_to_dict(p.id_dict, "gene_id", "protein_id")
+    rows = tables.final_candidates(summary, candidate_data, ctx.genome_num, refseq_sorted, cds_dict,
+                                   tables.chromosome_lengths(p.ref_fai))
+    tables.save_final_candidates(rows, p.final_candidates_xlsx)
+    tables.statistics(p, ctx.genome_num)
+
+
+def _random_state_file(p: Paths) -> str:
+    return os.path.join(p.state_dir, "random_state.pickle")
+
+
+def step_sequences(ctx: Context) -> None:
+    p, e = ctx.paths, ctx.cfg["extraction"]
+    # All random draws happen here and in interpro_sequences, in that order (as in the thesis code).
+    random.seed(ctx.cfg["seed"])
+    sequences.extract_visualization_sequences(ctx.summary(), ctx.cfg["reference_genome"], p.gff_refseq,
+                                              p.gff3_augustus, p.seq_visualization, e["extend"], p.ref_assembly,
+                                              p.assembly_dir, e["assemblies_visualization"],
+                                              ctx.cfg["augustus_species"])
+    os.makedirs(p.state_dir, exist_ok=True)
+    with open(_random_state_file(p), "wb") as fh:
+        pickle.dump(random.getstate(), fh)
+
+
+def step_clinker_plots(ctx: Context) -> None:
+    clinker.run_clinker(ctx.paths.seq_visualization, ctx.paths.clinker_results,
+                        ctx.cfg["clinker"]["identity_visualization"], "plot")
+
+
+def step_interpro_sequences(ctx: Context) -> None:
+    p, e = ctx.paths, ctx.cfg["extraction"]
+    with open(_random_state_file(p), "rb") as fh:
+        random.setstate(pickle.load(fh))   # continue the random stream of step "sequences"
+    extra = e["assemblies_interpro"] - e["assemblies_visualization"]
+    sequences.extract_interpro_sequences(p.seq_interpro, ctx.summary(), p.seq_visualization, e["extend"],
+                                         p.assembly_dir, extra, ctx.cfg["augustus_species"])
+
+
+def step_clinker_data(ctx: Context) -> None:
+    clinker.run_clinker(ctx.paths.seq_interpro, ctx.paths.clinker_data, ctx.cfg["clinker"]["identity_data"], "data")
+
+
+def step_interpro(ctx: Context) -> None:
+    p, ip = ctx.paths, ctx.cfg["interpro"]
+    interpro.transform_clinker_tables(p.clinker_data, p.clinker_transformed)
+    candidate_dict = interpro.all_region_proteins(p.clinker_transformed, p.seq_interpro, p.protein_dir, ip)
+    interpro.run_interproscan_all(p.protein_dir, p.interpro_annotation_dir, ip["applications"], int(ip["workers"]))
+    interpro.annotation_table(candidate_dict, p.interpro_annotation_dir,
+                              interpro.refseq_genes_by_region(p.final_candidates_xlsx), p.interpro_xlsx)
+
+
+def _interpro_on(cfg: dict) -> bool:
+    return bool(cfg["interpro"]["enabled"])
+
+
+STEPS: list[Step] = [
+    Step("download", "download assemblies and reference from NCBI", step_download,
+         lambda p: [p.ref_assembly, p.gff_refseq, p.assembly_dir],
+         ["species", "reference_genome", "assembly_list"]),
+    Step("align", "minimap2 alignment of all assemblies to the reference", step_align,
+         lambda p: [p.bam, f"{p.bam}.bai"], ["alignment.minimap2_preset"]),
+    Step("annotate_reference", "AUGUSTUS on the reference, filtered annotations", step_annotate_reference,
+         lambda p: [p.gff_augustus, p.gff3_augustus, p.ref_fai, p.gff_refseq_filtered, p.gff_augustus_filtered],
+         ["augustus_species", "annotation"]),
+    Step("depth", "depth per base and mean depth per gene", step_depth,
+         lambda p: [p.gene_depth, p.region_depth, p.base_depth], ["depth"],
+         clean=lambda p: [p.depth_dir]),
+    Step("regions", "candidate regions, flanks and allele groups", step_regions,
+         lambda p: [p.summary_json, p.id_dict], ["candidates", "flanks"]),
+    Step("tables", "result tables and statistics", step_tables,
+         lambda p: [p.region_genes_csv, p.final_candidates_xlsx, p.refseq_candidates_txt, p.statistics],
+         clean=lambda p: [p.statistics]),
+    Step("sequences", "sequences and AUGUSTUS for the clinker plots", step_sequences,
+         lambda p: [p.seq_visualization, os.path.join(p.state_dir, "random_state.pickle")],
+         ["seed", "extraction"], clean=lambda p: [p.seq_visualization]),
+    Step("clinker_plots", "clinker HTML plots", step_clinker_plots,
+         lambda p: [p.clinker_results], ["clinker.identity_visualization"], clean=lambda p: [p.clinker_results]),
+    Step("interpro_sequences", "extra sequences for InterPro", step_interpro_sequences,
+         lambda p: [p.seq_interpro], ["seed", "extraction"], clean=lambda p: [p.seq_interpro],
+         enabled=_interpro_on),
+    Step("clinker_data", "clinker comparison tables", step_clinker_data,
+         lambda p: [p.clinker_data], ["clinker.identity_data"], clean=lambda p: [p.clinker_data],
+         enabled=_interpro_on),
+    Step("interpro", "idiomorph proteins and InterProScan", step_interpro,
+         lambda p: [p.interpro_xlsx], ["interpro"],
+         clean=lambda p: [p.clinker_transformed, p.protein_dir], enabled=_interpro_on),
+]
+
+STEP_NAMES = [s.name for s in STEPS]
+
+
+# --- runner ---------------------------------------------------------------------------------------------
+
+def _get(cfg: dict, dotted: str):
+    value = cfg
+    for part in dotted.split("."):
+        value = value[part]
+    return value
+
+
+def step_fingerprint(step: Step, cfg: dict) -> str:
+    data = {k: _get(cfg, k) for k in step.config_keys}
+    if isinstance(data.get("interpro"), dict):
+        data["interpro"] = {k: v for k, v in data["interpro"].items() if k != "workers"}
+    if "assembly_list" in data:
+        with open(cfg["assembly_list"], "rb") as fh:
+            data["assembly_list_md5"] = hashlib.md5(fh.read()).hexdigest()
+    text = json.dumps(data, sort_keys=True, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def _state_path(p: Paths, step: Step) -> str:
+    return os.path.join(p.state_dir, f"{step.name}.json")
+
+
+def step_is_current(step: Step, ctx: Context) -> tuple[bool, str]:
+    path = _state_path(ctx.paths, step)
+    if not os.path.exists(path):
+        return False, "not run before"
+    with open(path) as fh:
+        state = json.load(fh)
+    if state.get("fingerprint") != step_fingerprint(step, ctx.cfg):
+        return False, "settings changed"
+    missing = [o for o in step.outputs(ctx.paths) if not os.path.exists(o)]
+    if missing:
+        return False, f"output missing: {missing[0]}"
+    return True, "done"
+
+
+def _safe_remove(path: str, main: str) -> None:
+    real, root = os.path.realpath(path), os.path.realpath(main)
+    if not real.startswith(root + os.sep):
+        raise RuntimeError(f"refusing to delete {path}: outside {main}")
+    if os.path.isdir(real):
+        shutil.rmtree(real)
+    elif os.path.exists(real):
+        os.remove(real)
+
+
+def run_pipeline(cfg: dict, from_step: str | None = None, to_step: str | None = None, force: bool = False,
+                 dry_run: bool = False) -> list[tuple[str, str]]:
+    """Run the steps in order. Returns [(step, "ran" | "skipped" | reason)]."""
+    ctx = Context(cfg)
+    p = ctx.paths
+    os.makedirs(p.state_dir, exist_ok=True)
+    for name in (from_step, to_step):
+        if name and name not in STEP_NAMES:
+            raise ValueError(f"unknown step '{name}'; steps: {', '.join(STEP_NAMES)}")
+    start_idx = STEP_NAMES.index(from_step) if from_step else 0
+    end_idx = STEP_NAMES.index(to_step) if to_step else len(STEPS) - 1
+    log.info("balsel %s; species %s; N = %d assemblies; outputs in %s", __version__, cfg["species"],
+             ctx.genome_num, p.main)
+
+    report = []
+    rerun_rest = force
+    for idx, step in enumerate(STEPS):
+        if idx > end_idx:
+            break
+        if not step.enabled(cfg):
+            report.append((step.name, "disabled"))
+            continue
+        current, reason = step_is_current(step, ctx)
+        if idx < start_idx:
+            if not current:
+                raise RuntimeError(f"cannot start at '{from_step}': step '{step.name}' is not done ({reason})")
+            report.append((step.name, "skipped"))
+            continue
+        requested = from_step is not None and idx == start_idx
+        if current and not rerun_rest and not requested:
+            log.info("[%s] up to date, skipped", step.name)
+            report.append((step.name, "skipped"))
+            continue
+        if dry_run:
+            report.append((step.name, f"would run ({reason if not current else 'requested'})"))
+            rerun_rest = True
+            continue
+        log.info("[%s] %s (%s)", step.name, step.description, reason if not current else "rerun requested")
+        for path in step.clean(p):
+            if os.path.exists(path):
+                _safe_remove(path, p.main)
+        t0 = time.time()
+        step.func(ctx)
+        elapsed = time.time() - t0
+        with open(_state_path(p, step), "w") as fh:
+            json.dump({"step": step.name, "fingerprint": step_fingerprint(step, cfg), "seconds": round(elapsed, 1),
+                       "finished": time.strftime("%Y-%m-%dT%H:%M:%S"), "balsel_version": __version__}, fh, indent=2)
+        log.info("[%s] finished in %.1f s", step.name, elapsed)
+        report.append((step.name, "ran"))
+        rerun_rest = True
+    return report

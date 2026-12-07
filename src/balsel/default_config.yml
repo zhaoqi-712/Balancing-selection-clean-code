@@ -1,0 +1,68 @@
+# Default settings for balsel. A run config only needs the "required" keys; everything else is
+# taken from here. Values equal the hard-coded settings of the thesis code (legacy/run_analysis.py)
+# unless a comment says otherwise.
+
+# --- required ------------------------------------------------------------------------------------
+species: null              # e.g. aspergillus_fumigatus; also the name of the output folder
+reference_genome: null     # RefSeq (GCF_) accession with a GFF annotation, e.g. GCF_000002655.1
+augustus_species: null     # AUGUSTUS species name, e.g. aspergillus_fumigatus
+base_path: null            # outputs go to <base_path>/<species>/
+
+# --- inputs ----------------------------------------------------------------------------------------
+assembly_list: null        # text file, one assembly accession per line;
+                           # default <base_path>/genome_accessions/<species>.txt
+seed: 42                   # random seed for the assembly draws (clinker / InterPro)
+
+annotation:
+  type_ref: mRNA           # 3rd GFF column used from the RefSeq annotation
+  type_augustus: transcript
+  id_label_ref: locus_tag
+  id_label_augustus: gene_id
+  key_words: null          # optional list of words that must all occur in a kept GFF line
+
+# --- step 1: alignment ------------------------------------------------------------------------------
+alignment:
+  minimap2_preset: asm5
+  minimap2_threads: null   # null = minimap2 default (3)
+
+# --- step 2: depth and candidate genes -------------------------------------------------------------
+depth:
+  lower_fraction: 0.2      # intermediate depth window = [lower, upper] x number of assemblies
+  upper_fraction: 0.8
+  merge_distance: 2        # bedtools merge -d
+  min_region_length: 200   # keep merged regions longer than this (bp)
+
+candidates:
+  min_gene_length: 300     # candidate gene must be longer than this (bp)
+  min_overlap: 100         # bases of the gene inside intermediate-depth regions
+  merge_rank_distance: 2   # merge candidate genes whose rank differs by at most this
+
+# --- step 3: flanks and allele groups ---------------------------------------------------------------
+flanks:
+  upstream_genes: 5
+  downstream_genes: 5
+  min_alignment_fraction: 0.3   # assemblies with both flanks >= this x N; each group >= 1/3 of that
+  max_interval_difference_pct: 250
+  min_read_length_fraction: 0.9 # drop alignments with a deletion of more than 10% of the interval
+
+# --- step 4: sequences, clinker, InterPro -----------------------------------------------------------
+extraction:
+  extend: 5000                  # bp added on both sides of the outermost flank genes
+  assemblies_visualization: 7   # per allele group, for clinker plots
+  assemblies_interpro: 15       # per allele group in total, for InterPro
+
+clinker:
+  identity_visualization: 0.3
+  identity_data: 0.01
+
+interpro:
+  enabled: true
+  applications: [Pfam]
+  workers: 4                    # parallel InterProScan runs (each JVM up to ~15 GB)
+  high_threshold: 0.85
+  basic_threshold: 0.4
+  ratio_threshold: 0.6
+  max_reference_gene_tries: 4
+
+augustus:
+  parallel_reference_runs: true # run the GFF and GFF3 reference annotations at the same time
