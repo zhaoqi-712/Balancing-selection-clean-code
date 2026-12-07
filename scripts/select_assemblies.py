@@ -16,6 +16,9 @@ Rules (applied in this order; every rejected assembly keeps its reason in the ou
   6. Rank by assembly level (Complete Genome > Chromosome > Scaffold > Contig), then contig N50
      (descending), then accession, and take the first --n.
 
+--add-accession appends accessions to the list after the ranked selection (status "added"), e.g. the
+GenBank copy of the reference, which the thesis-era lists included so that it counts towards depth.
+
 Outputs: a TSV with every assembly, its metrics, status and reason, and a plain list of the
 selected accessions (one per line), which is the pipeline's genome_accessions/{species}.txt.
 """
@@ -101,6 +104,8 @@ def main(argv=None):
     p.add_argument("--exclude-accession", action="append", default=[], help="accession to exclude (repeatable)")
     p.add_argument("--keep-reference-strain", action="store_true",
                    help="do not apply --exclude-strain/--exclude-accession")
+    p.add_argument("--add-accession", action="append", default=[],
+                   help="accession appended to the list after the selection (repeatable)")
     p.add_argument("--min-length", type=float, default=26.0, help="minimum total length, Mb")
     p.add_argument("--max-length", type=float, default=33.0, help="maximum total length, Mb")
     p.add_argument("--min-completeness", type=float, default=90.0, help="minimum CheckM completeness, %%")
@@ -151,13 +156,19 @@ def main(argv=None):
         else:
             r["status"], r["reason"] = "eligible", f"rank {i + 1}"
 
-    order = {"selected": 0, "eligible": 1, "rejected": 2}
+    for acc in a.add_accession:
+        match = [r for r in rows if r["accession"] == acc]
+        if not match:
+            sys.exit(f"--add-accession {acc} is not in the report")
+        match[0]["status"], match[0]["reason"] = "added", "added with --add-accession"
+
+    order = {"selected": 0, "added": 1, "eligible": 2, "rejected": 3}
     rows.sort(key=lambda r: (order[r["status"]],) + rank_key(r))
     with open(a.table, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()), delimiter="\t", lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
-    selected = [r["accession"] for r in rows if r["status"] == "selected"]
+    selected = [r["accession"] for r in rows if r["status"] == "selected"] + list(a.add_accession)
     with open(a.list, "w") as f:
         f.write("\n".join(selected) + "\n")
 
@@ -167,7 +178,7 @@ def main(argv=None):
         print("WARNING: no assembly has an ANI taxonomy check; the ANI filter was not applied", file=sys.stderr)
     counts = {s: sum(r["status"] == s for r in rows) for s in order}
     print(f"{len(rows)} assemblies: {counts}", file=sys.stderr)
-    if len(selected) < a.n:
+    if len(selected) < a.n + len(a.add_accession):
         print(f"WARNING: only {len(selected)} assemblies selected (asked for {a.n})", file=sys.stderr)
     return 0
 

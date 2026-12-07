@@ -6,15 +6,18 @@ Generated on Pegasus on 2026-12-06 (EST) with:
 datasets summary genome taxon "Aspergillus fumigatus" --as-json-lines > af_report.jsonl   # datasets 18.42.0, 424 records
 python scripts/select_assemblies.py af_report.jsonl --n 10 \
     --exclude-strain Af293 --exclude-accession GCF_000002655.1 --exclude-accession GCA_000002655.1 \
+    --add-accession GCA_000002655.1 \
     --table assembly_selection.tsv --list test10.txt
 ```
 
-Result: 424 assemblies → 10 selected, 403 eligible, 11 rejected. The list is
-`data/accessions/aspergillus_fumigatus_test10.txt`; the full table stays on Pegasus at
-`/scratch/martinlab/zhaoqi/balancing_selection/test/selection/assembly_selection.tsv`.
+Result: 424 assemblies → 10 selected, 403 eligible, 11 rejected; then Af293's GenBank copy is appended, so the list
+`data/accessions/aspergillus_fumigatus_test10.txt` has **N = 11**: 10 test strains + `GCA_000002655.1`.
 
-**Af293's own GenBank copy (`GCA_000002655.1`) is excluded** (recommended option; Eric's decision is pending). The
-thesis-era lists included it (decision D5, issue B6).
+**Af293's own GenBank copy (`GCA_000002655.1`) is included** (Eric, 2026-12-07: include it in the depth calculation,
+because more genomes give a better depth estimate). This matches the thesis-era lists (decision D5). Consequences in the
+code (issue B6): it counts towards N, it aligns everywhere so it adds 1 to the depth of every reference locus, and,
+because `make_outputs.py:282` excludes only the GCF accession, it is also a ref-group member in anchor counting and can be
+drawn for the clinker plots and InterPro. With N = 11 the intermediate-depth window is 2.2–8.8, i.e. depths 3–8.
 
 **Not applied**: NCBI returns no CheckM and no ANI fields for any of the 424 A. fumigatus records, so the completeness
 and ANI filters did nothing. All 10 selected assemblies are Complete Genome or Chromosome level with 8–23 sequences and
