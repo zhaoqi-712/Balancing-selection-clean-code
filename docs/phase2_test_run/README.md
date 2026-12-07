@@ -181,14 +181,24 @@ Same 11 assemblies, seed 42, B1 and B2 reverted. Comparison script and full outp
 | Wall time | 2:57:10 | 2:29:27 |
 
 - **B1** changes the upstream flank in every region. With the fix the extracted sequences are slightly longer, by one
-  gene upstream (e.g. 34,121 → 35,970 bp for g1387.t1 in Af293), and one region differs (see above). Candidate genes,
+  gene upstream (e.g. 34,121 → 35,970 bp for g1387.t1 in Af293), and one region differs. Candidate genes,
   depth and groups of the shared regions do not change.
+- The swapped regions are `g8092.t1` (NC_007200.1:1,688,961-1,698,384, AFUA_7G06920–06940; kept only with the fix)
+  and `g3230.t1-g3232.t1` (NC_007196.1:1,026,478-1,036,187, AFUA_3G03740–03760; kept only without the fix). Depth
+  tables are byte-identical in both runs and both regions pass the flank-depth filter (2.2) with either window, so
+  they are dropped in the alignment/grouping step, which logs nothing when it drops a candidate. Which exact test
+  drops them is **not yet confirmed** (needs a single-candidate re-run with extra printing).
+- B1 and B24 interact at chromosome starts: when a candidate starts at the first gene of a sequence (here
+  NC_007196.1:400-4431 = g2918.t1 + g2919.t1), the fixed `<` finds no upstream window and the candidate is dropped
+  with the "not found" warning. Without the fix it went on with an upstream window of only itself. In this run it
+  was dropped later in both versions, so the final list is not affected.
+- In 6 shared regions on chromosomes 5–8 a different representative assembly was drawn for the clinker plots. All
+  draws use one random stream in region order (`make_outputs.random_select_assembly`), so changing one region shifts
+  the draws of the later ones **[inference]**. The groups themselves are the same.
 - **B2** has no effect on these 11 assemblies: the contig name kept by the original code (text after the last `_`,
   e.g. `CM000169.1`) is unique within each assembly, so the substring match found the right contig every time. Only
   the contig name stored in `candidate_data_summary.json` changes. B2 still matters for assemblies whose contig names
   contain `_` or are substrings of each other (tested in `tests/legacy/test_b2_contig_names.py`).
-- In 6 shared regions a different representative assembly was drawn for the clinker plots (random draw; the shifted
-  window changes the order of draws). The groups themselves are the same.
 
 ### Problems found during the run
 
