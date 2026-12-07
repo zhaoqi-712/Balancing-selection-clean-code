@@ -5,6 +5,7 @@
 """
 import os
 import argparse
+import random
 import subprocess
 
 from prepare_alignment import prepare_analyze_alignment
@@ -345,7 +346,21 @@ if __name__ == "__main__":
         help="Base directory containing all input files"
     )
 
+    # reproducibility (phase 2 change, see legacy/README.md)
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Random seed for the assembly sampling used by clinker and InterPro (default: 42)"
+    )
+
     args = parser.parse_args()
+
+    # Fix the random seed so that random.sample() in analyze_position.random_select_assembly
+    # picks the same assemblies on every run. Set PYTHONHASHSEED=0 in the environment as well,
+    # because set() iteration order (analyze_position.py:208, :552) depends on string hashing.
+    random.seed(args.seed)
+    print(f"Random seed: {args.seed}; PYTHONHASHSEED={os.environ.get('PYTHONHASHSEED', 'not set')}")
 
     run_whole_analysis(
         args.reference_genome,
