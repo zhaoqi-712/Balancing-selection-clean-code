@@ -165,9 +165,7 @@ def extract_allele_sequence(genome_assembly_path, genome_accession, region_name,
     target_seq = None
     for record in SeqIO.parse(genome_assembly_path, "fasta"):
         # print(record.id)
-        # B2 fix (phase 2): exact match instead of the substring test "seq in record.id", which could
-        # pick the wrong contig (e.g. "12" matched "scaffold_120"). See docs/phase2_test_run/bug_log.md
-        if record.id == seq:
+        if seq in record.id:
             # print("find")
             target_seq = record.seq[start - 1:end]  # Biopython is 0-based
             break
@@ -180,7 +178,7 @@ def extract_allele_sequence(genome_assembly_path, genome_accession, region_name,
     if orientation.lower() == "reverse":
         target_seq = target_seq.reverse_complement()
 
-    sequence_name = f"{region_name}__{genome_accession}__{sequence_label(seq, genome_assembly_path)}__{start}-{end}"
+    sequence_name = f"{region_name}__{genome_accession}__{seq}__{start}-{end}"
 
     # save results
     with open(output_file, "w") as f:
@@ -189,23 +187,6 @@ def extract_allele_sequence(genome_assembly_path, genome_accession, region_name,
 
     print(f"Sequence saved to {output_file}")
     return output_file
-
-
-def sequence_label(seq, genome_assembly_path):
-    """
-    B2 fix (phase 2): short sequence name for output file names and FASTA headers.
-    prepare_alignment.process_fna_file() prefixes every header of an assembly with its file name minus
-    "genomic.fna". Removing that prefix gives the original NCBI sequence ID (e.g. "CM000169.1" or
-    "NW_012345.1"). Names without the prefix (the reference genome) are returned unchanged.
-    """
-    filename = os.path.basename(genome_assembly_path)
-    if filename.endswith("genomic.fna"):
-        prefix = filename[:-len("genomic.fna")]
-    else:
-        prefix = os.path.splitext(filename)[0]
-    if prefix and seq.startswith(prefix):
-        return seq[len(prefix):]
-    return seq
 
 
 def find_genome_assembly_path(assembly_dir, genome):
@@ -257,7 +238,7 @@ def extract_region_seq(allele_info, region_name, label, assembly_dir, output_pat
         output_dir = os.path.join(output_path, region_name)
         os.makedirs(output_dir, exist_ok=True)
 
-        file_name = f"{region_name}__{genome}__{sequence_label(seq_info, genome_assembly_path)}__{start_read}-{end_read}__{label}"
+        file_name = f"{region_name}__{genome}__{seq_info}__{start_read}-{end_read}__{label}"
         output_file = os.path.join(output_dir, f"{file_name}.fa")
 
         extract_allele_sequence(

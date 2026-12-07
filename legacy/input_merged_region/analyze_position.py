@@ -64,11 +64,7 @@ def extract_align_seq(bam_path, seq, start, end, full_cover=True):
         name_all = read.query_name
         name_parse = name_all.split("_")
         ncbi_accession = name_parse[0] + "_" + name_parse[1]
-        # B2 fix (phase 2): keep the full sequence name. It is exactly the record ID in the renamed
-        # assembly FASTA, so contig names that contain "_" (e.g. RefSeq "NW_..." or "scaffold_12") are
-        # no longer cut to their last "_" field. make_outputs.sequence_label() gives the short name
-        # used in output file names. See docs/phase2_test_run/bug_log.md
-        seq_id = name_all
+        seq_id = name_parse[-1]
 
         if read.is_reverse == False:
             orientation = "forward"
