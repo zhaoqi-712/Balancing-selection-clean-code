@@ -358,9 +358,16 @@ def extract_aminoacid(annotation_dir, gene_info, output_file):
                     # Begin reading the protein sequence
                     line = line.lstrip("# ").strip()
                     if line.startswith("protein sequence = ["):
-                        in_protein_seq = True
                         seq_line = line.split("[", 1)[1]  # remove
-                        seq_lines.append(seq_line)
+                        # P2-07 fix (phase 2): a short protein fits on one line, "[MSTK...]". The original code
+                        # kept the "]" and then appended every following comment line ("Evidence for and
+                        # against this transcript ...") to the sequence. See docs/phase2_test_run/bug_log.md
+                        if seq_line.endswith("]"):
+                            seq_lines.append(seq_line.rstrip("]"))
+                            in_protein_seq = False
+                        else:
+                            seq_lines.append(seq_line)
+                            in_protein_seq = True
                         continue
                     elif in_protein_seq:
                         if line.endswith("]"):
@@ -370,6 +377,14 @@ def extract_aminoacid(annotation_dir, gene_info, output_file):
                             seq_lines.append(line)
 
             protein_seq = "".join(seq_lines).replace(" ", "").replace("\n", "")
+
+            # P2-08 fix (phase 2): "no_gene" (no gene between the flanking reference genes) and genes
+            # without a protein gave an empty FASTA record. InterProScan rejects the whole file when one
+            # record is empty, so the region got no annotation at all. Skip empty records instead.
+            if not protein_seq:
+                print(f"No protein sequence for {genomic_region} {assembly_id} {assembly_label} {gene}, "
+                      f"record not written.")
+                continue
 
             # Write to output file, FASTA format
             with open(output_file, "a", encoding="utf-8") as out:
@@ -460,7 +475,10 @@ def interpro_annotation(sequence_file, annotation_file):
 
     cmd_interpro = ["interproscan.sh", "-f", "tsv", "-t", "p", "-i", sequence_file,
                     "--goterms", "-appl", "Pfam", "-b", annotation_file]
-    subprocess.run(cmd_interpro)
+    completed = subprocess.run(cmd_interpro)
+    # Phase 2: the original code ignored the exit status, so failed runs looked like successes.
+    if completed.returncode != 0:
+        print(f"WARNING: InterProScan failed (exit status {completed.returncode}) for {sequence_file}")
 
     print("Interpro annotation results are saved to", final_output)
     print("==========================================================")
@@ -523,9 +541,14 @@ def interpro_all_sequences(protein_path, annotation_path):
     # perform interpro annotation for each candidate sequence
     os.makedirs(annotation_path, exist_ok=True)
 
-    sequence_files = os.listdir(protein_path)
+    # P2-09 fix (phase 2): annotation_path is a sub-directory of protein_path, so os.listdir() also
+    # returned it and InterProScan was started on a directory. Only take FASTA files.
+    sequence_files = sorted(f for f in os.listdir(protein_path) if f.endswith(".fasta"))
+    # Phase 2: number of parallel InterProScan runs. Each JVM takes up to -Xmx15G, so 4 runs need
+    # about 64 GB. Default stays 4 (original value); set BALSEL_INTERPRO_WORKERS to change it.
+    max_workers = int(os.environ.get("BALSEL_INTERPRO_WORKERS", "4"))
     tasks = []
-    with ProcessPoolExecutor(max_workers=4) as executor:
+    with ProcessPoolExecutor(max_workers=max_workers) as executor:
         for sequence_file in sequence_files:
             sequence_path = os.path.join(protein_path, sequence_file)
             # Output file base name

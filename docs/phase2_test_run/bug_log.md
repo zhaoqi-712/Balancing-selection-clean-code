@@ -41,6 +41,39 @@ and listed in `legacy/README.md`. Line numbers refer to the original files (comm
   `CM000169.1` or `JAxxxx010000001.1` have none, so for them the outputs, including file names, are identical.
   Checked for the 10 selected assemblies in the run report. Approved by Eric (D4).
 
+### P2-07 · Single-line AUGUSTUS proteins absorbed the following comment lines (InterPro stage)
+- **Error:** InterProScan stopped with `'sequence' is not an amino acid sequence [MLEN...VA]EVIDENCEFORANDAGAINST...`
+  and wrote no result for the whole region (seen in g1534.t1-g1536.t1, 4 occurrences in the baseline run).
+- **Cause:** `load_clinker_csv.extract_aminoacid()` handled `# protein sequence = [` only as the start of a
+  multi-line block. When the whole protein fits on that line (`[MSTK...]`), the `]` was kept and every following
+  `#` comment line ("Evidence for and against this transcript ...") was appended until `end gene`.
+  40 gff3 files in the baseline run contain single-line proteins.
+- **Change:** if the first line already ends with `]`, take it as the full sequence. Test:
+  `tests/legacy/test_p2_protein_extraction.py` (the original code fails it).
+- **Affects results?** Only the InterPro annotation table (`interpro_annotation.xlsx`): regions that failed now get
+  domains. Candidate regions, depth, grouping and clinker plots are not affected.
+
+### P2-08 · Empty FASTA records for "no_gene" placeholders (InterPro stage)
+- **Error:** `'sequence' is not an amino acid sequence []` (16 occurrences); regions g4143.t1-g4145.t1,
+  g7316.t1-g7318.t1, g8329.t1 and g8606.t1 got no InterPro result.
+- **Cause:** when no gene lies between the flanking reference genes in a divergent allele, `find_intermediate()`
+  returns the placeholder `["no_gene"]` (intended). `extract_aminoacid()` still wrote a header with an empty
+  sequence, and InterProScan rejects the whole file when one record is empty.
+- **Change:** skip records with an empty sequence and print a note. The "no_gene" information itself is kept in the
+  annotation table (the assembly is reported as "unpredicted", as before).
+- **Affects results?** Only `interpro_annotation.xlsx`, as for P2-07.
+
+### P2-09 · InterProScan started on the output directory; failures and OOM not reported (InterPro stage)
+- **Error:** `For the (-i) option you specified a location which is not a file: .../protein_extraction/interpro_annotation`;
+  one InterProScan JVM (`-Xmx15G`) was OOM-killed at 01:21:52 (region g5230.t1-g5231.t1 most likely), SLURM state
+  OUT_OF_MEMORY, but the pipeline exited 0.
+- **Cause:** `interpro_all_sequences()` iterates over `os.listdir(protein_path)`, which includes the
+  `interpro_annotation` sub-directory. It runs 4 InterProScan processes in parallel (4 x 15 GB > 48 GB job limit),
+  and `interpro_annotation()` ignores the exit status.
+- **Change:** take only `*.fasta` files; print a warning on a non-zero exit status; the number of parallel runs is
+  read from `BALSEL_INTERPRO_WORKERS` (default 4, unchanged). The InterPro re-run job asks for 80 GB.
+- **Affects results?** No for the code change itself; the OOM-killed region gets its annotation in the re-run.
+
 ## Environment and helper-script issues (no pipeline code changed)
 
 ### P2-04 · AUGUSTUS environment marked for AVX-512 (x86-64-v4)
