@@ -18,9 +18,11 @@ log = get_logger("tables")
 
 def region_genes(summary: list[dict], annotation_refseq: dict, annotation_augustus: dict, region_csv: str,
                  refseq_txt: str) -> list[list]:
-    """CSV of RefSeq and AUGUSTUS genes per candidate region, and the list of all RefSeq genes (for GO).
+    """CSV of RefSeq and AUGUSTUS genes per candidate region, and the sorted list of all RefSeq genes
+    (input for the GO analysis).
 
-    A gene is listed when its start or its end lies inside the region (thesis rule, see P2-R4)."""
+    P2-R4 fix (phase 3): a gene is listed when it overlaps the region. The thesis code required its
+    start or its end to lie inside the region, so a gene that contains the whole region was missed."""
     os.makedirs(os.path.dirname(region_csv), exist_ok=True)
     os.makedirs(os.path.dirname(refseq_txt), exist_ok=True)
     rows, all_refseq = [], []
@@ -29,15 +31,12 @@ def region_genes(summary: list[dict], annotation_refseq: dict, annotation_august
         pos = item["position_info"]["position"]
         seq, r_start, r_end = pos["seq_ID"], pos["start"], pos["end"]
 
-        def inside(feature):
-            return r_start <= feature["start"] <= r_end or r_start <= feature["end"] <= r_end
+        def overlaps(feature):
+            return feature["start"] <= r_end and feature["end"] >= r_start
 
-        refseq = []
-        for feature in annotation_refseq[seq]:
-            if inside(feature):
-                refseq.append(feature["id"])
-                all_refseq.extend(refseq)   # thesis code; duplicates are removed below
-        augustus = [f["id"] for f in annotation_augustus[seq] if inside(f)]
+        refseq = [f["id"] for f in annotation_refseq[seq] if overlaps(f)]
+        all_refseq.extend(refseq)
+        augustus = [f["id"] for f in annotation_augustus[seq] if overlaps(f)]
         rows.append([name, seq, r_start, r_end, "|".join(refseq), len(refseq), "|".join(augustus), len(augustus)])
 
     with open(region_csv, "w", newline="", encoding="utf-8") as fh:
@@ -46,10 +45,23 @@ def region_genes(summary: list[dict], annotation_refseq: dict, annotation_august
                          "RefSeq_gene_num", "Augustus_genes", "Augustus_gene_num"])
         writer.writerows(rows)
     with open(refseq_txt, "w", newline="", encoding="utf-8") as fh:
-        for gene in list(set(all_refseq)):   # set order: PYTHONHASHSEED is fixed to 0 by the CLI
+        for gene in sorted(set(all_refseq)):
             fh.write(f"{gene}\n")
     log.info("Genes per region: %s; RefSeq candidate genes: %s", region_csv, refseq_txt)
     return rows
+
+
+def write_dropped_regions(rows: list[dict], path: str) -> str:
+    """Candidate regions that were not kept, with the reason (phase 3; the thesis code dropped them
+    without a record)."""
+    cols = ["genomic_region", "seq_ID", "start", "end", "reason", "detail"]
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh, delimiter="\t", lineterminator="\n")
+        writer.writerow(cols)
+        for row in rows:
+            writer.writerow([row[c] for c in cols])
+    log.info("%d dropped candidate regions listed in %s", len(rows), path)
+    return path
 
 
 def reference_genes_overlapping(annotation_sorted: dict, seq: str, start: int, end: int, cds_dict: dict):

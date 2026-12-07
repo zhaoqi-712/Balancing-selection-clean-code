@@ -123,9 +123,12 @@ def step_regions(ctx: Context) -> None:
     augustus_sorted, _ = ctx.annotation_augustus()
     _, merged = ctx.candidates()
     gene_depth = merge.read_depth_table(p.gene_depth)
+    dropped: list[dict] = []
     summary = positions.analyze_candidates(merged, augustus_sorted, gene_depth, p.bam, ctx.assemblies, ctx.cfg,
-                                           ctx.genome_num)
+                                           ctx.genome_num, dropped)
     positions.save_json(summary, p.summary_json)
+    os.makedirs(p.results, exist_ok=True)
+    tables.write_dropped_regions(dropped, p.dropped_regions_tsv)
     ctx._cache["summary"] = positions.load_json(p.summary_json)   # same objects as later steps see
 
 
@@ -204,7 +207,7 @@ STEPS: list[Step] = [
          lambda p: [p.gene_depth, p.region_depth, p.base_depth], ["depth"],
          clean=lambda p: [p.depth_dir]),
     Step("regions", "candidate regions, flanks and allele groups", step_regions,
-         lambda p: [p.summary_json, p.id_dict], ["candidates", "flanks"]),
+         lambda p: [p.summary_json, p.id_dict, p.dropped_regions_tsv], ["candidates", "flanks"]),
     Step("tables", "result tables and statistics", step_tables,
          lambda p: [p.region_genes_csv, p.final_candidates_xlsx, p.refseq_candidates_txt, p.statistics],
          clean=lambda p: [p.statistics]),

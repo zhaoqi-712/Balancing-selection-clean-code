@@ -42,8 +42,21 @@ def test_tables_match_legacy(tmp_path, legacy, seed):
     refseq = refseq_annotation(rng, ann)
     old.find_region_gene(summary, refseq, ann, str(tmp_path / "old.csv"), str(tmp_path / "old.txt"))
     tables.region_genes(summary, refseq, ann, str(tmp_path / "new.csv"), str(tmp_path / "new.txt"))
-    assert (tmp_path / "old.csv").read_text() == (tmp_path / "new.csv").read_text()
-    assert (tmp_path / "old.txt").read_text() == (tmp_path / "new.txt").read_text()
+    # P2-R4 fix: the new lists are the old lists plus the genes that contain the whole region
+    import csv as _csv
+    old_rows = list(_csv.DictReader(open(tmp_path / "old.csv")))
+    new_rows = list(_csv.DictReader(open(tmp_path / "new.csv")))
+    assert [r["genomic_region"] for r in old_rows] == [r["genomic_region"] for r in new_rows]
+    by_id = {g["id"]: g for g in refseq["chr1"]}
+    for o, n, item in zip(old_rows, new_rows, summary):
+        pos = item["position_info"]["position"]
+        old_genes = [g for g in o["RefSeq_genes"].split("|") if g]
+        new_genes = [g for g in n["RefSeq_genes"].split("|") if g]
+        extra = [g for g in new_genes if g not in old_genes]
+        assert set(old_genes) <= set(new_genes)
+        assert all(by_id[g]["start"] < pos["start"] and by_id[g]["end"] > pos["end"] for g in extra)
+    all_new = sorted({g for r in new_rows for g in r["RefSeq_genes"].split("|") if g})
+    assert (tmp_path / "new.txt").read_text().split() == all_new
 
     candidate_data = [{"seq_ID": "chr1", "source": "AUGUSTUS", "type": "transcript", "start": g["start"],
                        "end": g["end"], "score": ".", "strand": "+", "phase": ".", "id": g["id"],
@@ -105,3 +118,20 @@ def test_sequence_label():
     assert sequences.sequence_label("GCA_1.1_GCA_1.1_ASM1v1_NW_123.1", "/x/GCA_1.1_GCA_1.1_ASM1v1_genomic.fna") \
         == "NW_123.1"
     assert sequences.sequence_label("NC_007194.1", "/x/GCF_000002655.1_genomic.fna") == "NC_007194.1"
+
+
+def test_region_genes_include_gene_that_contains_region(tmp_path):
+    summary = [{"region_name": "g2.t1", "position_info": {"position": {"seq_ID": "c", "start": 100, "end": 200}}}]
+    refseq = {"c": [{"id": "BIG", "start": 50, "end": 500}, {"id": "IN", "start": 120, "end": 180},
+                    {"id": "LEFT", "start": 10, "end": 100}, {"id": "OUT", "start": 201, "end": 300}]}
+    aug = {"c": [{"id": "g2.t1", "start": 100, "end": 200}]}
+    rows = tables.region_genes(summary, refseq, aug, str(tmp_path / "r.csv"), str(tmp_path / "r.txt"))
+    assert rows[0][4] == "BIG|IN|LEFT"
+    assert (tmp_path / "r.txt").read_text().split() == ["BIG", "IN", "LEFT"]
+
+
+def test_dropped_regions_table(tmp_path):
+    rows = [{"genomic_region": "g1.t1", "seq_ID": "c", "start": 1, "end": 9, "reason": "at sequence end",
+             "detail": "no upstream flank genes"}]
+    tables.write_dropped_regions(rows, str(tmp_path / "d.tsv"))
+    assert (tmp_path / "d.tsv").read_text().splitlines()[1] == "g1.t1\tc\t1\t9\tat sequence end\tno upstream flank genes"

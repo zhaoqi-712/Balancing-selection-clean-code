@@ -32,6 +32,49 @@ def test_fewer_upstream_genes():
     assert ids(w["upstream_position"]) == ["g1.t1", "g2.t1"]
 
 
+def window_by_genes(ann, i, j, up=5, down=5):
+    g = ann["chr1"]
+    return positions.flank_window("chr1", g[i]["start"], g[j]["end"], ann, up, down, "mRNA", g[i]["id"], g[j]["id"])
+
+
+def test_b24_region_at_first_gene_has_empty_upstream():
+    ann = make_annotation()
+    w = window_by_genes(ann, 0, 1)
+    assert w["upstream_position"] == []
+    assert ids(w["downstream_position"]) == ["g3.t1", "g4.t1", "g5.t1", "g6.t1", "g7.t1"]
+
+
+def test_b24_region_at_last_gene_has_empty_downstream():
+    # P2-N1: the coordinate method returned the candidate gene itself as downstream flank
+    ann = make_annotation()
+    w = window_by_genes(ann, 18, 19)
+    assert w["downstream_position"] == []
+    assert ids(w["upstream_position"]) == ["g14.t1", "g15.t1", "g16.t1", "g17.t1", "g18.t1"]
+
+
+def test_b24_overlapping_genes():
+    # g3 is long and ends after g4 and g5: ends are not sorted. The gene-ID window still takes the
+    # genes before g4 and after g5.
+    ann = make_annotation()
+    ann["chr1"][2]["end"] = ann["chr1"][5]["end"] + 100
+    w = window_by_genes(ann, 3, 4)
+    assert ids(w["upstream_position"]) == ["g1.t1", "g2.t1", "g3.t1"]
+    assert ids(w["downstream_position"])[0] == "g6.t1"
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_gene_window_equals_coordinate_window_inside_sequence(seed):
+    # without overlaps and away from the sequence ends, the two methods agree
+    rng = random.Random(seed)
+    ann = make_annotation(40)
+    for _ in range(20):
+        i = rng.randrange(1, 35)
+        j = i + rng.randint(0, 3)
+        g = ann["chr1"]
+        assert window_by_genes(ann, i, j) == positions.flank_window("chr1", g[i]["start"], g[j]["end"], ann, 5, 5,
+                                                                    "mRNA")
+
+
 @pytest.mark.parametrize("seed", range(10))
 def test_flank_window_matches_legacy(legacy, seed):
     old = legacy("analyze_position")
@@ -225,3 +268,30 @@ def test_synthetic_cases_keep_regions(tmp_path):
         accs, ann, gene_data, cand, bam = synthetic_case(d, seed)
         kept += len(positions.analyze_candidates(cand, ann, gene_data, bam, accs, default_config(), 11))
     assert kept >= 8
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_gene_id_windows_keep_legacy_result_inside_sequence(tmp_path, legacy, seed):
+    """With gene IDs (as the pipeline passes them) the result is unchanged for interior regions."""
+    old = legacy("analyze_position")
+    accs, ann, gene_data, cand, bam = synthetic_case(tmp_path, seed)
+    assembly_list = tmp_path / "acc.txt"
+    assembly_list.write_text("\n".join(accs) + "\n")
+    expected = old.analyze_all_candidate_position(cand, ann, gene_data, bam, str(assembly_list), 5, 5, 11 * 0.2,
+                                                  11 * 0.3, "mRNA")
+    for c in cand["chr1"]:
+        c["start_gene"], c["end_gene"] = c["region_name"].split("-")
+    dropped = []
+    got = positions.analyze_candidates(cand, ann, gene_data, bam, accs, default_config(), 11, dropped)
+    assert got == expected
+    assert len(got) + len(dropped) == len(cand["chr1"])
+
+
+def test_region_at_sequence_start_is_recorded(tmp_path):
+    accs, ann, gene_data, cand, bam = synthetic_case(tmp_path, 0)
+    g = ann["chr1"]
+    cand = {"chr1": [{"seq_ID": "chr1", "region_name": "g1.t1-g2.t1", "start": g[0]["start"], "end": g[1]["end"],
+                      "start_gene": "g1.t1", "end_gene": "g2.t1"}]}
+    dropped = []
+    assert positions.analyze_candidates(cand, ann, gene_data, bam, accs, default_config(), 11, dropped) == []
+    assert dropped[0]["reason"] == "at sequence end" and dropped[0]["detail"] == "no upstream flank genes"

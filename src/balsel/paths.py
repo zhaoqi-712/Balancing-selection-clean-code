@@ -30,6 +30,7 @@ class Paths:
     summary_json: str
     results: str
     region_genes_csv: str
+    dropped_regions_tsv: str
     final_candidates_xlsx: str
     go_dir: str
     refseq_candidates_txt: str
@@ -83,6 +84,7 @@ class Paths:
             summary_json=f"{main}/temp/candidate_data_summary.json",
             results=results,
             region_genes_csv=f"{results}/genomic_region_genes.csv",
+            dropped_regions_tsv=f"{results}/dropped_candidate_regions.tsv",
             final_candidates_xlsx=f"{results}/{species}_final_candidates.xlsx",
             go_dir=f"{main}/go_analysis",
             refseq_candidates_txt=f"{main}/go_analysis/all_candidate_genes.txt",

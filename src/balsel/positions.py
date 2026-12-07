@@ -123,39 +123,44 @@ def not_aligned_assemblies(aligned: list[str], all_assemblies: list[str]) -> lis
 # --- flank windows ------------------------------------------------------------------------------------
 
 def flank_window(sequence_id: str, start: int, end: int, annotation_sorted: dict, up_num: int, down_num: int,
-                 feature_type: str):
-    """The ``up_num`` features before and ``down_num`` features after a region, or None when the region
-    is not found (see the note on chromosome ends below)."""
+                 feature_type: str, start_gene: str | None = None, end_gene: str | None = None):
+    """The ``up_num`` features before the region's first gene and the ``down_num`` features after its
+    last gene.
+
+    B24 fix (phase 3): the first and last genes are found by their IDs in the sorted annotation, so
+    the window is right at the ends of a sequence and when genes overlap. The thesis code located them
+    by comparing coordinates, which returned no window when the region started at the first gene of a
+    sequence (the region was dropped with a "not found" warning) and gave a downstream window that held
+    the candidate gene itself when the region ended at the last gene (P2-N1). Without gene IDs the
+    region is located by coordinates as before.
+
+    Returns None when the region's genes are not in the annotation."""
     features = annotation_sorted[sequence_id]
     n = len(features)
-    up_position = 0
-    down_position = 0
-    for i in range(1, n):
-        # B1 fix (phase 2): strict "<" on the left, so a region starting at gene k gets genes
-        # k-up_num .. k-1 as upstream flank (the thesis code included gene k itself).
-        if features[i - 1]["start"] < start <= features[i]["start"]:
-            up_position = i
-        if features[i - 1]["end"] <= end <= features[i]["end"]:
-            down_position = i - 1
-        if i == n - 1:
-            break
-
-    if not (up_position > 0 and down_position > 0):
-        log.warning("Warning! sequence %s,start %s, end %s is not found in %s of reference genome.",
-                    sequence_id, start, end, sequence_id)
-        return None
-
-    n_up = up_position
-    n_down = n - down_position - 1
-    upstream, downstream = [], []
-    if n_up >= up_num:
-        upstream = features[up_position - up_num:up_position]
-    elif up_num > n_up >= 1:
-        upstream = features[0:up_position]
-    if n_down >= down_num:
-        downstream = features[down_position + 1:down_position + down_num + 1]
-    elif down_num > n_down >= 1:
-        downstream = features[down_position + 1:n]
+    if start_gene is not None and end_gene is not None:
+        index = {f["id"]: i for i, f in enumerate(features)}
+        if start_gene not in index or end_gene not in index:
+            log.warning("Region %s-%s on %s: genes not found in the annotation", start_gene, end_gene, sequence_id)
+            return None
+        first, last = index[start_gene], index[end_gene]
+        upstream = features[max(0, first - up_num):first]
+        downstream = features[last + 1:last + 1 + down_num]
+    else:
+        up_position = down_position = 0
+        for i in range(1, n):
+            if features[i - 1]["start"] < start <= features[i]["start"]:
+                up_position = i
+            if features[i - 1]["end"] <= end <= features[i]["end"]:
+                down_position = i - 1
+            if i == n - 1:
+                break
+        if not (up_position > 0 and down_position > 0):
+            log.warning("Warning! sequence %s,start %s, end %s is not found in %s of reference genome.",
+                        sequence_id, start, end, sequence_id)
+            return None
+        upstream = features[max(0, up_position - up_num):up_position]
+        n_down = n - down_position - 1
+        downstream = features[down_position + 1:down_position + 1 + min(down_num, n_down)]
     return {
         "position": {"seq_ID": sequence_id, "start": start, "end": end},
         "type": feature_type,
@@ -280,8 +285,10 @@ def filter_loci(loci: dict, max_difference_pct: float) -> dict:
 
 
 def analyze_candidates(candidate_merge: dict, annotation_sorted: dict, gene_depth_data: list[dict], bam_path: str,
-                       all_assemblies: list[str], cfg: dict, genome_num: int) -> list[dict]:
-    """Run the flank analysis for every merged candidate region; returns the kept regions."""
+                       all_assemblies: list[str], cfg: dict, genome_num: int,
+                       dropped_log: list | None = None) -> list[dict]:
+    """Run the flank analysis for every merged candidate region; returns the kept regions. Regions that
+    are dropped are appended to ``dropped_log`` with the reason (phase 3)."""
     fl = cfg["flanks"]
     up_num, down_num = int(fl["upstream_genes"]), int(fl["downstream_genes"])
     lower_limit = genome_num * cfg["depth"]["lower_fraction"]
@@ -290,21 +297,32 @@ def analyze_candidates(candidate_merge: dict, annotation_sorted: dict, gene_dept
     depth_by_id = by_id(gene_depth_data)
 
     summary, dropped = [], {}
-
-    def drop(reason):
-        dropped[reason] = dropped.get(reason, 0) + 1
+    if dropped_log is None:
+        dropped_log = []
 
     for seq_id, candidates in candidate_merge.items():
         for candidate in candidates:
             name = candidate["region_name"]
+
+            def drop(reason, detail=""):
+                dropped[reason] = dropped.get(reason, 0) + 1
+                dropped_log.append({"genomic_region": name, "seq_ID": seq_id, "start": candidate["start"],
+                                    "end": candidate["end"], "reason": reason, "detail": detail})
+
             window = flank_window(seq_id, candidate["start"], candidate["end"], annotation_sorted,
-                                  up_num, down_num, feature_type)
+                                  up_num, down_num, feature_type, candidate.get("start_gene"),
+                                  candidate.get("end_gene"))
             if window is None:
                 drop("not found in annotation")
                 continue
+            if not window["upstream_position"] or not window["downstream_position"]:
+                side = "upstream" if not window["upstream_position"] else "downstream"
+                log.info("%s dropped: no %s flank genes (region at the end of %s)", name, side, seq_id)
+                drop("at sequence end", f"no {side} flank genes")
+                continue
             if not flank_depth_ok(window, depth_by_id, up_num, down_num, lower_limit):
                 log.info("%s dropped: flank depth below %.2f", name, lower_limit)
-                drop("flank depth")
+                drop("flank depth", f"mean flank depth < {lower_limit:.2f} on both sides")
                 continue
             alignment = region_alignments(window, bam_path, all_assemblies, fl["min_read_length_fraction"])
             status = group_status(alignment)
@@ -318,16 +336,16 @@ def analyze_candidates(candidate_merge: dict, annotation_sorted: dict, gene_dept
             n_div = len(loci["diver_up_down_loci"])
             if n_ref == 0 or n_div == 0:
                 log.info("%s dropped: an allele group is empty (ref %d, divergent %d)", name, n_ref, n_div)
-                drop("empty allele group")
+                drop("empty allele group", f"ref {n_ref}, divergent {n_div}")
                 continue
             if n_ref + n_div < minimal_alignment:
                 log.info("%s dropped: %d assemblies with both flanks < %.2f", name, n_ref + n_div, minimal_alignment)
-                drop("too few assemblies")
+                drop("too few assemblies", f"{n_ref + n_div} < {minimal_alignment:.2f}")
                 continue
             if n_ref < minimal_alignment / 3 or n_div < minimal_alignment / 3:
                 log.info("%s dropped: group size ref %d / divergent %d < %.2f", name, n_ref, n_div,
                          minimal_alignment / 3)
-                drop("small allele group")
+                drop("small allele group", f"ref {n_ref}, divergent {n_div}, minimum {minimal_alignment / 3:.2f}")
                 continue
             summary.append({"region_name": name, "position_info": window, "up_down_loci": loci})
 
