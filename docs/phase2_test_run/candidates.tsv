@@ -1,0 +1,105 @@
+genomic_region	locus_tag	source	seq	start	end	product
+g1387.t1	AFUA_1G16900	xlsx	NC_007194.1	4615099	4617349	uncharacterized protein
+g1534.t1-g1536.t1	AFUA_2G00850	csv+xlsx	NC_007195.1	193681	194832	uncharacterized protein
+g1534.t1-g1536.t1	AFUA_2G00860	csv	NC_007195.1	195353	195940	uncharacterized protein
+g1534.t1-g1536.t1	AFUA_2G00870	csv+xlsx	NC_007195.1	196834	198228	DUF2855 family protein
+g1539.t1	AFUA_2G00910	csv+xlsx	NC_007195.1	204205	206902	Pfs, NB-ARC and TPR domain protein
+g1543.t1	AFUA_2G00960	csv+xlsx	NC_007195.1	217718	219748	NACHT domain protein
+g1543.t1	AFUA_2G00963	csv+xlsx	NC_007195.1	220566	221531	uncharacterized protein
+g2484.t1	AFUA_2G13260	csv+xlsx	NC_007195.1	3408235	3413523	transcriptional regulator medA
+g2484.t1	AFUA_2G13265	csv+xlsx	NC_007195.1	3421469	3424230	uncharacterized protein
+g2860.t1	AFUA_2G17420	csv+xlsx	NC_007195.1	4650883	4653737	Pfs and NB-ARC domain protein
+g3347.t1-g3348.t1	AFUA_3G06160	csv+xlsx	NC_007196.1	1523105	1524006	putative mating locus protein (MAT1-2-4)
+g3347.t1-g3348.t1	AFUA_3G06170	csv+xlsx	NC_007196.1	1524532	1525609	mating type protein MAT1-2-1
+g4143.t1-g4145.t1	AFUA_3G15170	csv+xlsx	NC_007196.1	3987950	3989479	putative molybdenum cofactor biosynthesis protein (MoeA)
+g4143.t1-g4145.t1	AFUA_3G15190	csv+xlsx	NC_007196.1	3989874	3992875	putative periplasmic nitrate reductase
+g4143.t1-g4145.t1	AFUA_3G15200	csv+xlsx	NC_007196.1	3995562	3998541	uncharacterized protein
+g4204.t1	AFUA_4G00650	csv+xlsx	NC_007197.1	174498	177786	uncharacterized protein
+g4204.t1	AFUA_4G00660	csv+xlsx	NC_007197.1	180320	184504	hybrid sensor histidine kinase/response regulator
+g4217.t1	AFUA_4G00810	csv+xlsx	NC_007197.1	215210	217144	uncharacterized protein
+g4289.t1	AFUA_4G01600	csv+xlsx	NC_007197.1	430983	437947	uncharacterized protein
+g5230.t1-g5231.t1	AFUA_4G14350	csv+xlsx	NC_007197.1	3770695	3772678	kelch repeat protein
+g5230.t1-g5231.t1	AFUA_4G14360	csv+xlsx	NC_007197.1	3774307	3776166	putative capsule associated protein
+g5292.t1-g5293.t1	AFUA_5G00352	csv+xlsx	NC_007198.1	98367	100516	putative NRPS-like enzyme
+g5292.t1-g5293.t1	AFUA_5G00370	csv+xlsx	NC_007198.1	102374	103829	putative amino acid permease
+g5296.t1	AFUA_5G00400	csv+xlsx	NC_007198.1	113522	114899	putative aminotransferase, classes I and II family
+g5296.t1	AFUA_5G00410	csv+xlsx	NC_007198.1	115692	117567	uncharacterized protein
+g5349.t1	AFUA_5G01005	xlsx	NC_007198.1	257649	265835	uncharacterized protein
+g5383.t1	AFUA_5G01410	csv+xlsx	NC_007198.1	369915	373565	uncharacterized protein
+g5778.t1-g5779.t1	AFUA_5G06900	csv+xlsx	NC_007198.1	1693164	1695443	HSP70 family protein
+g5778.t1-g5779.t1	AFUA_5G06905	csv+xlsx	NC_007198.1	1696815	1697872	uncharacterized protein
+g6280.t1	AFUA_5G12720	csv+xlsx	NC_007198.1	3307809	3313231	putative ABC multidrug transporter
+g6659.t1	AFUA_6G03260	csv+xlsx	NC_007199.1	692479	694022	putative aspartic endopeptidase (AP1)
+g6659.t1	AFUA_6G03270	csv+xlsx	NC_007199.1	694435	695010	uncharacterized protein
+g6659.t1	AFUA_6G03280	csv+xlsx	NC_007199.1	695806	697536	putative swollenin
+g6671.t1	AFUA_6G03380	csv+xlsx	NC_007199.1	720707	723321	DUF3176 domain-containing protein
+g6915.t1-g6917.t1	AFUA_6G07010	csv+xlsx	NC_007199.1	1560628	1562774	C6 transcription factor RosA
+g6915.t1-g6917.t1	AFUA_6G07020	csv+xlsx	NC_007199.1	1566504	1569030	putative SAM and PH domain protein (Boi1)
+g6915.t1-g6917.t1	AFUA_6G07030	csv+xlsx	NC_007199.1	1570562	1574405	NACHT and Ankyrin domain protein
+g7127.t1-g7136.t1	AFUA_6G09300	csv+xlsx	NC_007199.1	2214428	2217547	putative C2H2 finger domain protein
+g7127.t1-g7136.t1	AFUA_6G09307	csv+xlsx	NC_007199.1	2218095	2223072	uncharacterized protein
+g7127.t1-g7136.t1	AFUA_6G09317	csv+xlsx	NC_007199.1	2224062	2226983	LysM peptidoglycan-binding domain-containing protein
+g7127.t1-g7136.t1	AFUA_6G09330	csv+xlsx	NC_007199.1	2227723	2229437	uncharacterized protein
+g7127.t1-g7136.t1	AFUA_6G09335	csv	NC_007199.1	2233494	2233936	SRF-type transcription factor family protein
+g7127.t1-g7136.t1	AFUA_6G09340	csv	NC_007199.1	2234338	2235300	uncharacterized protein
+g7127.t1-g7136.t1	AFUA_6G09350	csv	NC_007199.1	2235304	2236163	putative C6 finger domain protein
+g7127.t1-g7136.t1	AFUA_6G09353	csv	NC_007199.1	2237882	2238143	uncharacterized protein
+g7127.t1-g7136.t1	AFUA_6G09356	csv	NC_007199.1	2239216	2239681	uncharacterized protein
+g7127.t1-g7136.t1	AFUA_6G09360	csv	NC_007199.1	2240533	2242273	putative proline-glycine rich protein
+g7127.t1-g7136.t1	AFUA_6G09370	csv	NC_007199.1	2245549	2247121	RING finger protein
+g7127.t1-g7136.t1	AFUA_6G09380	csv	NC_007199.1	2257117	2258041	uncharacterized protein
+g7127.t1-g7136.t1	AFUA_6G09390	csv+xlsx	NC_007199.1	2258685	2260844	uncharacterized protein
+g7127.t1-g7136.t1	AFUA_6G09395	csv	NC_007199.1	2262018	2264528	uncharacterized protein
+g7127.t1-g7136.t1	AFUA_6G09400	csv+xlsx	NC_007199.1	2268477	2269054	uncharacterized protein
+g7127.t1-g7136.t1	AFUA_6G09410	csv	NC_007199.1	2271375	2273324	uncharacterized protein
+g7127.t1-g7136.t1	AFUA_6G09420	csv+xlsx	NC_007199.1	2273973	2274428	uncharacterized protein
+g7127.t1-g7136.t1	AFUA_6G09430	csv+xlsx	NC_007199.1	2275647	2276801	uncharacterized protein
+g7127.t1-g7136.t1	AFUA_6G09440	csv+xlsx	NC_007199.1	2279926	2281603	putative tetrahydrofolylpolyglutamate synthase
+g7127.t1-g7136.t1	AFUA_6G09450	csv+xlsx	NC_007199.1	2281911	2285581	LipA and NB-ARC domain protein
+g7316.t1-g7318.t1	AFUA_6G11620	xlsx	NC_007199.1	2883520	2902459	putative formyltetrahydrofolate deformylase
+g7316.t1-g7318.t1	AFUA_6G11630	csv+xlsx	NC_007199.1	2895932	2897772	putative FAD-dependent isoamyl alcohol oxidase
+g7316.t1-g7318.t1	AFUA_6G11640	csv+xlsx	NC_007199.1	2898174	2899897	putative transcription factor
+g7316.t1-g7318.t1	AFUA_6G11650	csv+xlsx	NC_007199.1	2900305	2901321	putative short-chain dehydrogenase/reductase
+g7503.t1	AFUA_6G13820	csv+xlsx	NC_007199.1	3531190	3532036	uncharacterized protein
+g8092.t1	AFUA_7G06920	csv+xlsx	NC_007200.1	1688709	1690801	putative NmrA family transcriptional regulator
+g8092.t1	AFUA_7G06930	csv+xlsx	NC_007200.1	1694092	1694253	uncharacterized protein
+g8092.t1	AFUA_7G06935	csv+xlsx	NC_007200.1	1696047	1696535	uncharacterized protein
+g8092.t1	AFUA_7G06940	csv+xlsx	NC_007200.1	1696984	1698635	transcription factor domain-containing protein
+g8265.t1	AFUA_8G01480	csv+xlsx	NC_007201.1	373557	376952	potassium channel family protein
+g8265.t1	AFUA_8G01485	csv+xlsx	NC_007201.1	377028	379419	arrestin C-terminal domain-containing protein
+g8265.t1	AFUA_8G01490	csv+xlsx	NC_007201.1	381181	383883	putative endoglucanase
+g8265.t1	AFUA_8G01500	csv+xlsx	NC_007201.1	384745	385890	putative Pfs domain protein
+g8329.t1	AFUA_8G02250	xlsx	NC_007201.1	588789	589530	uncharacterized protein
+g8563.t1	AFUA_8G05980	csv+xlsx	NC_007201.1	1418939	1420591	putative protein kinase
+g8576.t1-g8597.t1	AFUA_8G06132	csv+xlsx	NC_007201.1	1456005	1458419	DUF3435 domain-containing protein
+g8576.t1-g8597.t1	AFUA_8G06140	csv+xlsx	NC_007201.1	1458779	1463430	putative sensor histidine kinase/response regulator
+g8576.t1-g8597.t1	AFUA_8G06150	csv	NC_007201.1	1463555	1465479	cupredoxin domain-containing protein
+g8576.t1-g8597.t1	AFUA_8G06160	csv+xlsx	NC_007201.1	1465605	1468115	heat shock factor family protein
+g8576.t1-g8597.t1	AFUA_8G06165	csv+xlsx	NC_007201.1	1468966	1470401	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06170	csv+xlsx	NC_007201.1	1473018	1474228	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06180	csv+xlsx	NC_007201.1	1474521	1478001	DOC family protein
+g8576.t1-g8597.t1	AFUA_8G06190	csv	NC_007201.1	1478106	1479052	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06200	csv+xlsx	NC_007201.1	1479155	1479892	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06210	csv	NC_007201.1	1480264	1482297	putative metalloreductase transmembrane component
+g8576.t1-g8597.t1	AFUA_8G06220	csv+xlsx	NC_007201.1	1484015	1487257	DUF3723 domain-containing protein
+g8576.t1-g8597.t1	AFUA_8G06230	csv+xlsx	NC_007201.1	1487926	1488945	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06240	csv+xlsx	NC_007201.1	1489032	1489446	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06250	csv+xlsx	NC_007201.1	1489464	1490309	putative glutamine rich protein
+g8576.t1-g8597.t1	AFUA_8G06260	csv+xlsx	NC_007201.1	1490666	1492132	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06270	csv+xlsx	NC_007201.1	1492325	1493302	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06280	csv+xlsx	NC_007201.1	1493621	1494945	casein kinase family protein
+g8576.t1-g8597.t1	AFUA_8G06290	csv	NC_007201.1	1499665	1504976	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06300	csv+xlsx	NC_007201.1	1505556	1507908	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06310	csv+xlsx	NC_007201.1	1511162	1513425	putative Patatin-like serine hydrolase
+g8576.t1-g8597.t1	AFUA_8G06320	csv+xlsx	NC_007201.1	1513905	1514206	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06335	csv+xlsx	NC_007201.1	1514931	1517081	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06340	csv+xlsx	NC_007201.1	1519387	1522697	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06350	csv+xlsx	NC_007201.1	1523268	1524455	esterase family protein
+g8576.t1-g8597.t1	AFUA_8G06360	csv+xlsx	NC_007201.1	1524862	1527075	putative alpha-1,3-glucanase
+g8576.t1-g8597.t1	AFUA_8G06370	csv+xlsx	NC_007201.1	1531942	1533627	FAD-dependent oxidoreductase
+g8576.t1-g8597.t1	AFUA_8G06380	csv	NC_007201.1	1533834	1534602	Ankyrin domain protein
+g8576.t1-g8597.t1	AFUA_8G06390	csv+xlsx	NC_007201.1	1535282	1536208	uncharacterized protein
+g8576.t1-g8597.t1	AFUA_8G06400	csv+xlsx	NC_007201.1	1539559	1543196	Pfs, NB-ARC and Ankyrin domain protein
+g8606.t1	AFUA_8G06490	csv+xlsx	NC_007201.1	1567781	1569852	DUF3405 domain-containing protein
+g8624.t1	AFUA_8G06680	csv+xlsx	NC_007201.1	1626719	1628069	putative acyl-CoA thioesterase
+g8624.t1	AFUA_8G06690	csv+xlsx	NC_007201.1	1628995	1630828	cytochrome P450 alkane hydroxylase

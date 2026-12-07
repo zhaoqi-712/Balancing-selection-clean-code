@@ -1,6 +1,6 @@
 # Phase 2: test run of the original pipeline (10 genomes)
 
-Status: **in progress**. This file becomes the phase 2 report once the run finishes.
+Status: **baseline run finished** (2026-12-07). The B1/B2 comparison run is still to be added.
 
 ## Goal
 
@@ -14,7 +14,8 @@ baseline for phase 3.
 fixed random seed (D3), B1 and B2 fixes (D4). Regression tests: `tests/legacy/`.
 
 A second run of the same assemblies with the seed fix only (no B1/B2 fixes) measures how much B1 and B2 change the
-results. It reuses the AUGUSTUS annotation of the reference, so it is much shorter.
+results. It runs from branch `phase2-compare-no-b1b2` (B1 and B2 reverted) in its own base path
+(`/scratch/martinlab/zhaoqi/balancing_selection/test_no_b1b2`), so it repeats every step.
 
 ## Inputs
 
@@ -86,4 +87,76 @@ sbatch -p <partition> -o /scratch/martinlab/zhaoqi/balancing_selection/test/logs
 
 ## Results
 
-(pending)
+### Jobs
+
+| Job | What | Node | Wall time | Peak memory | State |
+|---|---|---|---|---|---|
+| 139006618 | InterProScan install + smoke test | | 1:23:15 | | COMPLETED |
+| 139006628 | Main run, commit `f8df97c` (B1+B2+seed) | cpu051, Xeon Gold 6148 | 2:57:10 | 22.6 GB (job), 6.7 GB (largest process) | OUT_OF_MEMORY (pipeline exit 0), see P2-09 |
+| 139007143 | Copy of the baseline outputs | cpu094 | 0:00:23 | | COMPLETED |
+| 139007144 | InterPro stage only, commit `ca3af93` (P2-07..P2-09) | cpu043 | 0:13:43 | 25.3 GB (job, 80 GB requested) | COMPLETED |
+
+Main run CPU: user 19,530 s, system 796 s (191% of one core on average). Run directory:
+`/scratch/martinlab/zhaoqi/balancing_selection/test/runs/baseline_20261206_223400/` (`run_info.yml`, `pipeline.log`,
+`time_v.txt`, `output_timestamps.tsv`). Frozen copy of all outputs: `.../baseline_20261206_223400/outputs/`.
+
+### Time per step (from the timestamps in `pipeline.log`, EST)
+
+| Step | Start | End | Time |
+|---|---|---|---|
+| Download 11 assemblies + reference, minimap2, BAM | 22:34 | 22:36 | ~2 min (minimap2 57 s, 1.2 GB) |
+| AUGUSTUS on the reference, GFF output | 22:36 | 23:28 | 52 min |
+| AUGUSTUS on the reference again, GFF3 output (P2-R1) | 23:28 | 00:21 | 53 min |
+| Depth per base / gene / region | 00:23 | 00:26 | ~3 min |
+| Candidate merging, grouping, result tables | 00:26 | 00:27 | < 1 min |
+| Sequence extraction + AUGUSTUS per region, clinker (31 regions) | 00:27 | ~01:00 | ~33 min |
+| Extra sequences for InterPro, clinker comparison, InterProScan | ~01:00 | 01:31 | ~31 min |
+
+The two AUGUSTUS runs on the reference take 60% of the wall time. Measured disk use: 1.8 GB under
+`test/aspergillus_fumigatus/` (depth_calculation 679 MB, interpro_analysis 340 MB, genome_assemblies 306 MB,
+results 167 MB, alignment 123 MB).
+
+### Candidates
+
+- AUGUSTUS predicted 8,681 genes on the reference (RefSeq: 9,823 mRNAs).
+- **31 candidate regions** with **72 AUGUSTUS genes**, covering **104 RefSeq genes**
+  (`results/aspergillus_fumigatus_final_candidates.xlsx`, `results/genomic_region_genes.csv`).
+- Mean depth of the candidate genes: 3–8 of 11 assemblies (27–73%).
+- One region was dropped with a warning: `NC_007196.1:400-4431`, at the start of chromosome 3 (P2-R2, known issue B24).
+- Full list of regions with RefSeq locus tags and products: [`candidates.tsv`](candidates.tsv). Column `source` says
+  whether the gene is listed in the CSV, the XLSX, or both (they use different overlap rules, P2-R4).
+
+### Clinker
+
+31 HTML plots, one per region: `test/aspergillus_fumigatus/results/clinker_results/<region>_plot.html`
+(2.5–15.6 MB each). Comparison data for the InterPro step: `interpro_analysis/clinker_comparison/`.
+
+### Known balancing-selection loci
+
+Checked against the Af293 RefSeq annotation used in the run (`GCF_000002655.1_genomic.gff`) and against
+Auxier et al. 2024, *Mol Biol Evol* 41: msae079
+([PMC11138114](https://pmc.ncbi.nlm.nih.gov/articles/PMC11138114/)).
+
+| Locus | Af293 genes (RefSeq) | Found? | Evidence |
+|---|---|---|---|
+| **MAT locus** | AFUA_3G06160 MAT1-2-4, AFUA_3G06170 MAT1-2-1 (NC_007196.1:1,523,105–1,525,609) | **Yes**, region `g3347.t1-g3348.t1` | InterPro: ref allele (Af293 + 3 assemblies) has PF00505 HMG box (MAT1-2-1); divergent allele (7 assemblies) has PF04769 MAT alpha1 HMG box (MAT1-1-1). Depth 4/11. |
+| **hetE** (chr 6) | Paper: NACHT/Ankyrin candidate next to AFUA_6G07020 (*boi1*), with a *rosA* orthologue in the locus | **Yes**, region `g6915.t1-g6917.t1` | Region holds AFUA_6G07010 RosA, AFUA_6G07020 Boi1, AFUA_6G07030 NACHT/Ankyrin protein. InterPro shows different domain sets in the two allele groups. |
+| hetA (chr 2), hetB (chr 5), hetC (chr 6), hetD (chr 8) | Paper gives no Af293 locus tags or coordinates | **Not confirmed** | Needs the paper's supplementary data. Possible matches by domain content only **[guess]**: hetA has PNP_UDP (Pfs) + NB-ARC domains → AFUA_2G00910 (Pfs, NB-ARC, TPR) or AFUA_2G17420 (Pfs, NB-ARC), both chr 2 candidates; hetD has a single PNP_UDP domain → AFUA_8G01500 (Pfs) or AFUA_8G06400 (Pfs, NB-ARC, Ankyrin), chr 8. No candidate matches hetB (chr 5, CHAT protease) or hetC (chr 6, patatin). |
+
+None of the 13 RefSeq genes annotated as "HET domain" / "HET-C" lies in a candidate region.
+
+### InterPro annotation
+
+| | Baseline (job 139006628) | InterPro re-run (job 139007144) |
+|---|---|---|
+| Regions with a protein FASTA | 30 (g5296.t1 skipped: no reference gene in the clinker data) | 30 (same) |
+| Regions with an InterProScan result | 23 (1 empty) | 30 (g5778.t1-g5779.t1 empty: no Pfam hit) |
+| FASTA records empty / with comment text | 16 / 10+ | 0 / 0 |
+| `interpro_annotation.xlsx` md5 | `b7bb4e9c44aaf77e0068fcf93c9d9ce8` | `fb1066f097dd7c0b4212e5547864a722` |
+
+Re-run output: `test/aspergillus_fumigatus/interpro_rerun_20261207_014157/`.
+
+### Problems found during the run
+
+See [`bug_log.md`](bug_log.md): P2-07 to P2-09 (fixed, InterPro stage only), P2-R1 to P2-R3 (logged, not changed),
+plus the CSV/XLSX RefSeq gene mismatch (P2-R4).

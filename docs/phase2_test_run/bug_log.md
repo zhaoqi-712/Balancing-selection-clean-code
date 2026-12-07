@@ -129,3 +129,14 @@ No errors or tracebacks so far (checked at 00:46 EST, job 139006628). Observatio
 ### P2-R3 · Result tables written twice
 - `results/` and `statistics_data/` hold files with the same names and sizes (xlsx, csv, txt). To be confirmed
   with a checksum after the run; likely a duplicate write, no effect on results.
+
+### P2-R4 · `genomic_region_genes.csv` and `final_candidates.xlsx` list different RefSeq genes
+- Example: region g1387.t1 (NC_007194.1:4,615,279-4,616,253) lists AFUA_1G16900 in the XLSX but no RefSeq gene in the
+  CSV. Same for g5349.t1, g8329.t1 and AFUA_6G11620 in g7316.t1-g7318.t1.
+- Cause: `make_outputs.find_region_gene()` (CSV) keeps a RefSeq gene only when its start **or** end lies inside the
+  region, so a gene that fully contains the region is missed (AFUA_1G16900 spans 4,615,099-4,617,349).
+  `find_reference_gene()` (XLSX) uses a correct interval overlap, but only for the candidate AUGUSTUS genes, so
+  RefSeq genes in the region that do not overlap a candidate gene are left out (e.g. 11 genes of g7127.t1-g7136.t1).
+- Affects the gene lists in the output tables (and `all_candidate_genes.txt`, used for GO analysis), not the
+  candidate regions. Not changed (rule 2); proposed fix for Phase 3: use one overlap function for both tables.
+
