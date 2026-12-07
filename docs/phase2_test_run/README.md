@@ -1,6 +1,6 @@
 # Phase 2: test run of the original pipeline (10 genomes)
 
-Status: **baseline run finished** (2026-12-07). The B1/B2 comparison run (job 139007260, started 03:03 EST) is still to be added.
+Status: **finished** (2026-12-07), waiting for Eric's review at checkpoint 2.
 
 ## Goal
 
@@ -95,6 +95,7 @@ sbatch -p <partition> -o /scratch/martinlab/zhaoqi/balancing_selection/test/logs
 | 139006628 | Main run, commit `f8df97c` (B1+B2+seed) | cpu051, Xeon Gold 6148 | 2:57:10 | 22.6 GB (job), 6.7 GB (largest process) | OUT_OF_MEMORY (pipeline exit 0), see P2-09 |
 | 139007143 | Copy of the baseline outputs | cpu094 | 0:00:23 | | COMPLETED |
 | 139007144 | InterPro stage only, commit `ca3af93` (P2-07..P2-09) | cpu043 | 0:13:43 | 25.3 GB (job, 80 GB requested) | COMPLETED |
+| 139007260 | Comparison run, branch `phase2-compare-no-b1b2` (`b43dc5f`, B1+B2 reverted, P2-07..09 kept) | cpu043 | 2:29:27 | 26.0 GB (job), 7.3 GB (largest process) | COMPLETED |
 
 Main run CPU: user 19,530 s, system 796 s (191% of one core on average). Run directory:
 `/scratch/martinlab/zhaoqi/balancing_selection/test/runs/baseline_20261206_223400/` (`run_info.yml`, `pipeline.log`,
@@ -161,6 +162,33 @@ The 6 regions that were missing from the baseline table and are now annotated: g
 g5230.t1-g5231.t1, g7316.t1-g7318.t1, g8329.t1, g8606.t1. In the other 24 regions the domain sets are unchanged
 (including the MAT and hetE regions); only g8092.t1 has one row fewer for the divergent allele, with the same domains.
 g5778.t1-g5779.t1 runs to completion but its 17 proteins have no Pfam hit.
+
+### Effect of the B1 and B2 fixes (comparison run 139007260)
+
+Same 11 assemblies, seed 42, B1 and B2 reverted. Comparison script and full output on Pegasus:
+`test/adhoc/compare_no_b1b2_20261207.py` / `.out`.
+
+| Output | Baseline (B1+B2 fixed) | Without B1/B2 fixes |
+|---|---|---|
+| Candidate regions | 31 | 31; 30 shared, `g8092.t1` replaced by `g3230.t1-g3232.t1` |
+| Final candidate genes (xlsx rows) | 72 | 74 (71 shared rows, identical in all columns) |
+| Ref/divergent assembly groups (30 shared regions) | | identical in all 30 |
+| Upstream flank genes | e.g. g1382–g1386 for g1387.t1 | shifted by one gene in all 30 regions, e.g. g1383–g1387 (includes the candidate itself) |
+| Downstream flank genes | | identical |
+| Extracted sequences (361 shared files) | | same contig in all; different start (288) or end (68, minus strand) in 356; 5 identical |
+| Contig chosen for extraction | | identical (0 differences) |
+| Warning `NC_007196.1:400-4431 not found` | present | absent |
+| Wall time | 2:57:10 | 2:29:27 |
+
+- **B1** changes the upstream flank in every region. With the fix the extracted sequences are slightly longer, by one
+  gene upstream (e.g. 34,121 → 35,970 bp for g1387.t1 in Af293), and one region differs (see above). Candidate genes,
+  depth and groups of the shared regions do not change.
+- **B2** has no effect on these 11 assemblies: the contig name kept by the original code (text after the last `_`,
+  e.g. `CM000169.1`) is unique within each assembly, so the substring match found the right contig every time. Only
+  the contig name stored in `candidate_data_summary.json` changes. B2 still matters for assemblies whose contig names
+  contain `_` or are substrings of each other (tested in `tests/legacy/test_b2_contig_names.py`).
+- In 6 shared regions a different representative assembly was drawn for the clinker plots (random draw; the shifted
+  window changes the order of draws). The groups themselves are the same.
 
 ### Problems found during the run
 
