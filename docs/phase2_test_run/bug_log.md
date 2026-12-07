@@ -77,4 +77,22 @@ and listed in `legacy/README.md`. Line numbers refer to the original files (comm
 
 ## Errors during the run
 
-(filled in as the run proceeds)
+No errors or tracebacks so far (checked at 00:46 EST, job 139006628). Observations:
+
+### P2-R1 · AUGUSTUS runs twice on the whole reference genome (performance only)
+- `prepare_alignment.prepare_augustus_reference()` calls `run_augustus_on_fasta()` twice with the same input
+  and species, once with `--gff3=off` (GFF/GTF-like output) and once with `--gff3=on` (GFF3 output).
+- Each run took about 52 min on 1 core (22:36 → 23:28 → 00:21), about 80% of the wall time up to that point.
+- The predictions are the same; only the output format differs. Results are not affected. Candidate for Phase 3:
+  run once and convert, or run the two in parallel. Not changed now (rule 2: keep the baseline as the original).
+
+### P2-R2 · Candidate at the start of chromosome 3 dropped (known issue B24)
+- Log: `Warning! sequence NC_007196.1,start 400, end 4431 is not found in NC_007196.1 of reference genome.`
+- The region starts at or before the first annotated gene of NC_007196.1, so no `i` matches the upstream test,
+  `up_position` stays 0 and `find_position_seq()` returns None. The region is skipped, with only this warning.
+- This is B24 from the Phase 1 review (`05_issues.md`). Affects results (one candidate region lost in this run),
+  so not fixed without Eric's decision.
+
+### P2-R3 · Result tables written twice
+- `results/` and `statistics_data/` hold files with the same names and sizes (xlsx, csv, txt). To be confirmed
+  with a checksum after the run; likely a duplicate write, no effect on results.
