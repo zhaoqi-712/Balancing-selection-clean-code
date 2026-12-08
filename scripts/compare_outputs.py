@@ -99,7 +99,7 @@ def main():
     for rel, status in rows:
         if status.split(" (")[0] not in ("same", "present"):
             print(f"{status}\t{rel}")
-    return 0 if all(s in ("same", "present") for _, s in rows) else 1
+    return 0 if all(s.split(" (")[0] in ("same", "present") for _, s in rows) else 1
 
 
 if __name__ == "__main__":
