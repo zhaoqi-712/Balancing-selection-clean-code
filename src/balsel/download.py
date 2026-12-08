@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import glob
 import os
+import shlex
 import shutil
+import tempfile
 import zipfile
 
 from . import tools
@@ -127,9 +129,20 @@ def align_assemblies(assembly_list: str, ref_assembly: str, assembly_dir: str, b
         raise RuntimeError(f"no assembly FASTA files found in {assembly_dir}")
     log.info("Aligning %d assemblies to %s", len(files), ref_assembly)
     thread_opt = f"-t {int(threads)} " if threads else ""
-    cmd = (f"minimap2 -ax {preset} --secondary=no {thread_opt}{ref_assembly} {' '.join(files)} "
-           f"| samtools view -bS - | samtools sort -o {bam}")
-    tools.run(["bash", "-o", "pipefail", "-c", cmd])
+    # samtools sort writes temporary chunks named <prefix>.tmp.NNNN.bam. With the default prefix (the
+    # output name), chunks left by an interrupted run make a new sort fail to write its own chunks while
+    # still exiting with status 0, and records are lost (seen on Pegasus, 2026-12-08). So every run sorts
+    # with a fresh temporary folder and writes to <bam>.part, which is renamed only after success.
+    tmp_dir = tempfile.mkdtemp(prefix=".samtools_sort_", dir=os.path.dirname(bam))
+    part = f"{bam}.part"
+    q = shlex.quote
+    cmd = (f"minimap2 -ax {preset} --secondary=no {thread_opt}{q(ref_assembly)} {' '.join(q(f) for f in files)} "
+           f"| samtools view -bS - | samtools sort -T {q(os.path.join(tmp_dir, 'chunk'))} -o {q(part)}")
+    try:
+        tools.run(["bash", "-o", "pipefail", "-c", cmd])
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    os.replace(part, bam)
     tools.run(["samtools", "index", bam])
     log.info("Alignment written to %s", bam)
     return bam
