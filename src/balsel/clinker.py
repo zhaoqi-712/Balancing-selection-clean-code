@@ -29,13 +29,17 @@ def _valid_gff3_files(folder: str) -> list[str]:
     return files
 
 
-def run_clinker(sequence_path: str, output_path: str, identity: float, mode: str) -> list[str]:
+def run_clinker(sequence_path: str, output_path: str, identity: float, mode: str, workers: int = 1) -> list[str]:
     """Run clinker once per region folder with >= 2 non-empty GFF3 files.
 
-    mode "plot": HTML plot ``<region>_plot.html``; mode "data": comparison table ``<region>_data.txt``."""
+    mode "plot": HTML plot ``<region>_plot.html``; mode "data": comparison table ``<region>_data.txt``.
+
+    Speed-up (phase 4): regions are independent, so up to ``workers`` clinker runs go at the same time,
+    each with one alignment process (``-j 1``). clinker keeps the order of its pairwise alignments
+    whatever the number of processes, so the outputs are the same as with its default (all CPUs)."""
     tools.require("clinker")
     os.makedirs(output_path, exist_ok=True)
-    outputs = []
+    jobs = []
     for region in sorted(os.listdir(sequence_path)):
         folder = os.path.join(sequence_path, region)
         if not os.path.isdir(folder):
@@ -50,10 +54,19 @@ def run_clinker(sequence_path: str, output_path: str, identity: float, mode: str
         else:
             out = os.path.join(output_path, f"{region}_data.txt")
             cmd = ["clinker", "--force", *gff_files, "-o", out, "-i", str(identity)]
+        if workers > 1:
+            cmd += ["-j", "1"]
+        jobs.append((folder, cmd, out))
+
+    def one(job):
+        folder, cmd, out = job
         try:
             tools.run(cmd)
-            outputs.append(out)
+            return out
         except tools.subprocess.CalledProcessError as err:
             log.error("clinker failed for %s: %s", folder, err)
+            return None
+
+    outputs = [out for out in tools.parallel_map(one, jobs, workers) if out]
     log.info("clinker (%s): %d regions, outputs in %s", mode, len(outputs), output_path)
     return outputs

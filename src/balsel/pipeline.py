@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
-from . import __version__, augustus, clinker, depth, download, gff, interpro, merge, positions, sequences, tables
+from . import __version__, augustus, clinker, depth, download, gff, interpro, merge, positions, sequences, tables, tools
 from .log import get_logger
 from .paths import Paths
 
@@ -37,6 +37,11 @@ class Context:
     @property
     def lower_limit(self) -> float:
         return self.genome_num * self.cfg["depth"]["lower_fraction"]
+
+    @property
+    def workers(self) -> int:
+        """Parallel processes for AUGUSTUS and clinker (speed-up, phase 4); does not change results."""
+        return tools.cpu_count(self.cfg.get("threads"))
 
     @property
     def upper_limit(self) -> float:
@@ -102,7 +107,8 @@ def step_align(ctx: Context) -> None:
 def step_annotate_reference(ctx: Context) -> None:
     p, ann = ctx.paths, ctx.cfg["annotation"]
     augustus.annotate_reference(p.ref_assembly, ctx.cfg["augustus_species"],
-                                ctx.cfg["augustus"]["parallel_reference_runs"])
+                                ctx.cfg["augustus"]["parallel_reference_runs"],
+                                split=ctx.cfg["augustus"]["split_reference"], workers=ctx.workers)
     subprocess.run(["samtools", "faidx", p.ref_assembly], check=True)
     gff.extract_annotations(p.gff_refseq, p.gff_refseq_filtered, ann["type_ref"], ann["key_words"])
     gff.extract_annotations(p.gff_augustus, p.gff_augustus_filtered, ann["type_augustus"], ann["key_words"])
@@ -157,7 +163,7 @@ def step_sequences(ctx: Context) -> None:
     sequences.extract_visualization_sequences(ctx.summary(), ctx.cfg["reference_genome"], p.gff_refseq,
                                               p.gff3_augustus, p.seq_visualization, e["extend"], p.ref_assembly,
                                               p.assembly_dir, e["assemblies_visualization"],
-                                              ctx.cfg["augustus_species"])
+                                              ctx.cfg["augustus_species"], workers=ctx.workers)
     os.makedirs(p.state_dir, exist_ok=True)
     with open(_random_state_file(p), "wb") as fh:
         pickle.dump(random.getstate(), fh)
@@ -165,7 +171,7 @@ def step_sequences(ctx: Context) -> None:
 
 def step_clinker_plots(ctx: Context) -> None:
     clinker.run_clinker(ctx.paths.seq_visualization, ctx.paths.clinker_results,
-                        ctx.cfg["clinker"]["identity_visualization"], "plot")
+                        ctx.cfg["clinker"]["identity_visualization"], "plot", workers=ctx.workers)
 
 
 def step_interpro_sequences(ctx: Context) -> None:
@@ -174,11 +180,12 @@ def step_interpro_sequences(ctx: Context) -> None:
         random.setstate(pickle.load(fh))   # continue the random stream of step "sequences"
     extra = e["assemblies_interpro"] - e["assemblies_visualization"]
     sequences.extract_interpro_sequences(p.seq_interpro, ctx.summary(), p.seq_visualization, e["extend"],
-                                         p.assembly_dir, extra, ctx.cfg["augustus_species"])
+                                         p.assembly_dir, extra, ctx.cfg["augustus_species"], workers=ctx.workers)
 
 
 def step_clinker_data(ctx: Context) -> None:
-    clinker.run_clinker(ctx.paths.seq_interpro, ctx.paths.clinker_data, ctx.cfg["clinker"]["identity_data"], "data")
+    clinker.run_clinker(ctx.paths.seq_interpro, ctx.paths.clinker_data, ctx.cfg["clinker"]["identity_data"], "data",
+                        workers=ctx.workers)
 
 
 def step_interpro(ctx: Context) -> None:
