@@ -295,3 +295,17 @@ def test_region_at_sequence_start_is_recorded(tmp_path):
     dropped = []
     assert positions.analyze_candidates(cand, ann, gene_data, bam, accs, default_config(), 11, dropped) == []
     assert dropped[0]["reason"] == "at sequence end" and dropped[0]["detail"] == "no upstream flank genes"
+
+
+def test_flank_depth_mean_uses_actual_flank_count():
+    """P3-Q3: the mean flank depth is taken over the flank genes that exist (fewer near a sequence end)."""
+    depth = {f"g{i}": {"depth": d} for i, d in enumerate([3, 3, 3, 1, 1, 1, 1, 1])}
+    pos = lambda *ids: [{"id": f"g{i}"} for i in ids]
+    # 3 upstream genes of depth 3: mean 3.0 >= 2.2 (the thesis code computed 9 / 5 = 1.8)
+    assert positions.flank_depth_ok({"upstream_position": pos(0, 1, 2), "downstream_position": pos(3, 4, 5, 6, 7)},
+                                    depth, 2.2)
+    assert not positions.flank_depth_ok({"upstream_position": pos(3, 4), "downstream_position": pos(5, 6, 7)},
+                                        depth, 2.2)
+    # an empty side never passes, and does not raise
+    assert not positions.flank_depth_ok({"upstream_position": [], "downstream_position": pos(3)}, depth, 1.5)
+    assert positions.flank_depth_ok({"upstream_position": [], "downstream_position": pos(0)}, depth, 2.2)

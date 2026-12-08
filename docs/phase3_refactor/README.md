@@ -102,6 +102,7 @@ interval difference < 250%, 7 + 15 assemblies, extend 5 kb, clinker identity 0.3
 | B24 / P2-N1 | flank windows from the first and last gene IDs of the region instead of coordinates | regions at the start of a sequence are no longer lost with "not found"; a region at the last gene no longer uses itself as downstream flank; regions without flank genes on one side are dropped with that reason |
 | P2-R4 | `genomic_region_genes.csv` and `all_candidate_genes.txt` use interval overlap; gene list sorted | RefSeq genes that contain the whole region are now listed (and go into the GO input) |
 | new | `results/dropped_candidate_regions.tsv` | every candidate region that was not kept, with the reason |
+| P3-Q3 (approved 2026-12-07) | the flank depth filter divides the summed depth by the number of flank genes that exist, not by the configured 5 | near a sequence end (1-4 flank genes on one side) the mean depth was underestimated (2 genes of depth 5 gave 2.0 instead of 5.0). Can only let more regions pass. On the test-10 data no pass/fail changes (g5.t1-g7.t1 upstream 4.12 → 5.15, g7575.t1-g7578.t1 downstream 0.80 → 1.00) |
 | P3-Q1 (approved 2026-12-07) | InterPro domains of each protein are ordered by position (N- to C-terminal) before the annotation table is built; rows are sorted by assembly before grouping | `interpro_annotation.xlsx` no longer depends on InterProScan's row order: the same domains always form one row, and `assembly_id` lists are sorted. Domain content per assembly is unchanged |
 
 ## Tests

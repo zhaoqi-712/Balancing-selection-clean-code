@@ -169,12 +169,16 @@ def flank_window(sequence_id: str, start: int, end: int, annotation_sorted: dict
     }
 
 
-def flank_depth_ok(window: dict, gene_depth_by_id: dict, up_num: int, down_num: int, cutoff: float) -> bool:
-    """Mean depth of the upstream or of the downstream flank genes >= ``cutoff``. The sum is divided by
-    ``up_num``/``down_num`` even when fewer flank genes exist (thesis behaviour)."""
-    up = sum(float(gene_depth_by_id[p["id"]]["depth"]) for p in window["upstream_position"])
-    down = sum(float(gene_depth_by_id[p["id"]]["depth"]) for p in window["downstream_position"])
-    return up / up_num >= cutoff or down / down_num >= cutoff
+def flank_depth_ok(window: dict, gene_depth_by_id: dict, cutoff: float) -> bool:
+    """Mean depth of the upstream or of the downstream flank genes >= ``cutoff``. The mean is taken over
+    the flank genes that exist, which is fewer than the configured number near a sequence end (P3-Q3;
+    the thesis code always divided by the configured number). A side without flank genes never passes."""
+    def mean_ok(positions):
+        if not positions:
+            return False
+        total = sum(float(gene_depth_by_id[p["id"]]["depth"]) for p in positions)
+        return total / len(positions) >= cutoff
+    return mean_ok(window["upstream_position"]) or mean_ok(window["downstream_position"])
 
 
 # --- allele groups and flank positions ------------------------------------------------------------------
@@ -320,7 +324,7 @@ def analyze_candidates(candidate_merge: dict, annotation_sorted: dict, gene_dept
                 log.info("%s dropped: no %s flank genes (region at the end of %s)", name, side, seq_id)
                 drop("at sequence end", f"no {side} flank genes")
                 continue
-            if not flank_depth_ok(window, depth_by_id, up_num, down_num, lower_limit):
+            if not flank_depth_ok(window, depth_by_id, lower_limit):
                 log.info("%s dropped: flank depth below %.2f", name, lower_limit)
                 drop("flank depth", f"mean flank depth < {lower_limit:.2f} on both sides")
                 continue
