@@ -83,4 +83,38 @@ Located in the reference annotation by ID, or with diamond blastp
 
 ## Runs
 
-(to be filled in)
+Jobs 139022993 (*N. crassa*), 139022994 (*B. cinerea*), 139022995
+(*C. parasitica*), commit 2f4d301, 8 CPUs each.
+
+| species | result | kept / dropped regions | known loci |
+|---|---|---|---|
+| *C. parasitica* (N = 21) | all 11 steps, 2:39:30, peak 25.9 GB | 37 / 34 | vic4, vic6/pix6, vic1a/1b inside kept regions; vic2 not a candidate (depth 18-21 of 21, no intermediate-depth bases) |
+| *B. cinerea* (N = 21) | stopped by Eric after clinker_plots (3:19:19) | 121 / 48 | Bcvic (BCIN_01g01220 = g100.t1) was a depth candidate but dropped as "small allele group" (ref group 2 assemblies, minimum 2.1) |
+| *N. crassa* (N = 9) | stopped after tables (Eric's choice: 724 regions would exceed 24 h) | 724 / 27 | 6 of 9 loci inside kept regions, but not informative (see below) |
+
+*N. crassa*: in 655 of the 724 kept regions (90 %) the divergent group is a
+subset of five assemblies, FGSC 4830 and the four INRA 2023 assemblies (459
+regions: exactly these five). These five are 37-38 Mb long against 40-42 Mb
+for the others, which points to a deeply diverged lineage (or a
+misidentified species) rather than to assembly fragmentation (FGSC 4830 has
+93 contigs). Lesson for phase 4: check population structure / species
+assignment of the assemblies, not only assembly quality.
+
+Compatibility: all three RefSeq GFFs worked with the default settings. Fixes
+from this test: several mRNAs per gene (c4e0ccd), warning about missing IDs
+only for the selected feature type (f68ba0a).
+
+*C. parasitica* also has a kept region (g5159-g5160) containing
+M406DRAFT_290452, the best reference hit of the other vic4 allele
+(AET07147.1, 25.6 % identity), 2.2 Mb from vic4 on the same scaffold.
+
+## Speed-up attempt (not used)
+
+A speed-up (parallel AUGUSTUS and clinker, prefix-sum depth) is on branch
+`phase4-speedup` with its checks in `docs/phase4_speedup/README.md`. It gave
+identical results on *A. fumigatus* but only about 20-35 % less run time, and
+Eric decided on 2026-12-08 to keep the simpler code. Two fixes found during
+that work were kept: `samtools sort` with a fresh temporary folder, removal of
+leftovers of interrupted runs and `samtools quickcheck` (an interrupted sort
+had made a later run lose 2 BAM records while reporting success), and
+`scripts/compare_outputs.py` improvements.
