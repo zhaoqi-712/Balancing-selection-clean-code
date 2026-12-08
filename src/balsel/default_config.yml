@@ -66,8 +66,10 @@ interpro:
 
 augustus:
   parallel_reference_runs: true # run the GFF and GFF3 reference annotations at the same time
-  split_reference: true         # speed-up (phase 4): predict each reference sequence in a separate
-                                # process and join the outputs; identical to one run on the whole file
+  split_reference: false        # predict each reference sequence in a separate process and join the
+                                # outputs: about 3x faster, same genes, but the posterior scores (column 6)
+                                # differ, because AUGUSTUS's sampling restarts for every sequence. Off by
+                                # default, so results equal the thesis run (checked on Pegasus 2026-12-08).
 
 # --- speed-up (phase 4) ------------------------------------------------------------------------------
 threads: null                   # parallel processes for AUGUSTUS and clinker; null = the CPUs given by

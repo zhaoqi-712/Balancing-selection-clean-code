@@ -77,12 +77,15 @@ def annotate_directory(input_dir: str, species: str, gff3: bool = True, workers:
 
 # --- speed-up (phase 4): reference annotation split by sequence --------------------------------------------
 #
-# AUGUSTUS predicts every sequence of a FASTA file on its own; only the gene numbers (g1, g2, ...) run on
-# across sequences, and a few comment lines name the input file and the sequence number. So the reference
-# is split into one file per sequence, the parts are predicted in parallel, and the outputs are joined:
-# sequence numbers and gene numbers are shifted back, and the input path in the comments is the original
-# one. tests/unit/test_augustus_split.py checks the joining; scripts/verify_augustus_split.py compares a
-# split run with a whole-file run on real data.
+# The reference is split into one file per sequence, the parts are predicted in parallel, and the outputs
+# are joined: sequence numbers and gene numbers are shifted back, and the input path in the comments is the
+# original one. tests/unit/test_augustus_split.py checks the joining.
+#
+# NOT the default (augustus.split_reference: false). On real data (A. fumigatus, Pegasus 2026-12-08,
+# scripts/verify_augustus_split.py) the predicted genes, coordinates and IDs were identical, but the
+# posterior scores (GFF column 6) differed from the 2nd sequence on: AUGUSTUS estimates them by sampling,
+# and its random state runs on across the sequences of one run but restarts in every split run. The
+# scores end up in the gene_info column of the final candidates table, so the split changes an output.
 
 _PREDICTION = "# ----- prediction on sequence number "
 _GENE_ID = re.compile(r"(?<![A-Za-z0-9_])g(\d+)(?=\.t\d|[\";\s]|$)")

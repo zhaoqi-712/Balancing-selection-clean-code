@@ -1,5 +1,6 @@
-"""Speed-up (phase 4): AUGUSTUS on the reference split by sequence must give the same files as one run
-on the whole FASTA. A stand-in ``augustus`` script writes output in AUGUSTUS's layout (header naming the
+"""Speed-up (phase 4, optional): joining per-sequence AUGUSTUS outputs gives the layout of one run on the
+whole FASTA (numbering, comments). Real AUGUSTUS scores still differ (see augustus.py), so the split is off
+by default. A stand-in ``augustus`` script writes output in AUGUSTUS's layout (header naming the
 input file, one block per sequence, gene numbers running on across sequences, command line at the end)."""
 import os
 import stat

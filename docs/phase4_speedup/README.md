@@ -24,7 +24,7 @@ docstring or comment.
 
 | # | where | change | why the output is the same |
 |---|---|---|---|
-| 1 | `augustus.annotate_reference_split` (`augustus.split_reference: true`) | the reference is split into one FASTA per sequence; GFF and GFF3 runs of all parts run in parallel; the outputs are joined | AUGUSTUS predicts each sequence on its own. The join restores what differs: sequence numbers, gene numbers (g1, g2, ... run on across sequences) and the input path in the comments. Checked by `tests/unit/test_augustus_split.py` and, on real data, by `scripts/verify_augustus_split.py` |
+| 1 | `augustus.annotate_reference_split` (`augustus.split_reference`, **off by default**) | the reference is split into one FASTA per sequence; GFF and GFF3 runs of all parts run in parallel; the outputs are joined | **Not the same.** On *A. fumigatus* (job 139026903) the genes, coordinates and IDs were identical and the split took 825 s instead of 2696 s, but the posterior scores (GFF column 6) differed from the second sequence on: AUGUSTUS samples them, and its random state runs on across the sequences of one run. The scores are written to `gene_info` in the final candidates table, so the option is off by default (plan agreed with Eric: drop item 1 if not identical) |
 | 2 | `augustus.annotate_directory` | the `.fa` files of `sequences` and `interpro_sequences` are annotated in parallel | every file is an independent AUGUSTUS run writing its own output; the random draws happen before, in the original order |
 | 3 | `clinker.run_clinker` | regions run in parallel, each clinker with `-j 1` | regions are independent; clinker keeps the order of its alignments (`Pool.starmap`) for any number of processes |
 | 4 | `depth.average_depth` | prefix sums of the depth per sequence and binary search for each gene | depths are integers, so sums are exact and the means are the same floating-point numbers; falls back to the old computation for non-integer depths or repeated positions |
@@ -36,7 +36,7 @@ InterProScan (memory-bound; 4 workers × 15 GB).
 
 ## Tests
 
-- `tests/unit`: 106 pass, including new equivalence tests for 1, 4 and 5.
+- `tests/unit`: 106 pass, including new equivalence tests for 1 (layout only), 4 and 5.
 - `tests/e2e`: the full pipeline with parallel AUGUSTUS and clinker matches
   the thesis code file by file (2 min on 4 CPUs).
 
