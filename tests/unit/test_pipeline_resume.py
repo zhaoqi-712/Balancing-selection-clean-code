@@ -84,3 +84,31 @@ def test_failed_step_is_not_marked_done(cfg, monkeypatch, fake_steps):
 def test_safe_remove_refuses_outside(tmp_path):
     with pytest.raises(RuntimeError):
         pipeline._safe_remove("/etc", str(tmp_path))
+
+
+def test_align_removes_leftovers_of_interrupted_runs(tmp_path, monkeypatch):
+    """Sort chunks, temporary folders and partial BAMs of an interrupted run are removed before aligning."""
+    from balsel import download, tools
+    out = tmp_path / "alignment"
+    out.mkdir()
+    bam = out / "alignment_x.sorted.bam"
+    for name in ("alignment_x.sorted.bam.tmp.0000.bam", "alignment_x.sorted.bam.part"):
+        (out / name).write_text("old")
+    (out / ".samtools_sort_abc").mkdir()
+    (out / ".samtools_sort_abc" / "chunk.0000.bam").write_text("old")
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        if cmd[0] == "bash":
+            names = [p.name for p in out.iterdir()]     # only the fresh temporary folder is left
+            assert len(names) == 1 and names[0].startswith(".samtools_sort_") and names[0] != ".samtools_sort_abc"
+            (out / "alignment_x.sorted.bam.part").write_text("new")
+
+    monkeypatch.setattr(tools, "require", lambda *a: None)
+    monkeypatch.setattr(tools, "run", fake_run)
+    monkeypatch.setattr(download, "assembly_files", lambda *a: ["a.fna"])
+    download.align_assemblies("list.txt", "ref.fna", str(tmp_path), str(bam))
+    assert sorted(p.name for p in out.iterdir()) == ["alignment_x.sorted.bam"]
+    assert bam.read_text() == "new"
+    assert [c[1] for c in calls[1:]] == ["quickcheck", "index"]
