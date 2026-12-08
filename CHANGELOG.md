@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Entries marked **changes results** alter the
+pipeline's output compared with the version before; each of them was approved before it was made.
+
+## [Unreleased]
+
+### Added
+- User guide, method description and reproduction guide (`docs/user_guide.md`, `docs/method.md`,
+  `docs/reproducing.md`); phase 1 code review notes merged into the main line.
+- GitHub Actions workflow that runs the unit, legacy and end-to-end tests.
+- `CITATION.cff` and this changelog.
+- Phase 4: configurations and assembly lists for 50 and 100 *A. fumigatus* genomes (near-clones removed),
+  and for the other-species test (*N. crassa*, *B. cinerea*, *C. parasitica*).
+
+### Fixed
+- `align`: `samtools sort` now writes to a fresh temporary folder and a `.part` file, removes leftovers of
+  interrupted runs and checks the BAM with `samtools quickcheck`. Before, leftover temporary files from a
+  killed job could make a later sort drop alignments while reporting success.
+- Tables list a RefSeq gene once when it has several mRNAs (*B. cinerea*, *N. crassa*); no change for
+  *A. fumigatus*.
+- The GFF reader warns about missing IDs only for the feature type that is used.
+- `scripts/compare_outputs.py` ignores the row order of InterProScan tables and run folder paths.
+
+## [0.3.0] - phase 3 refactor
+
+### Added
+- The `balsel` package: one module per pipeline stage, a command line (`balsel run`, `steps`,
+  `check-config`), YAML configuration with checked defaults, logging to file, and resume from finished
+  steps (`--from-step`, `--to-step`, `--dry-run`, `--force`).
+- A list of dropped candidate regions with the reason (`results/dropped_candidate_regions.tsv`).
+- Unit tests, regression tests for the thesis code, and an end-to-end test that compares `balsel` with the
+  thesis code file by file.
+
+### Changed
+- **changes results** (B24 / P2-N1): flank windows are found by gene ID instead of coordinates.
+- **changes results** (P2-R4): region gene lists use interval overlap, so RefSeq genes that contain a whole
+  region are listed.
+- **changes results** (P3-Q3): the flank depth is the mean over the flank genes that exist.
+- **changes results** (P3-Q1): InterPro domains are ordered by position and assemblies are sorted, so the
+  annotation table no longer depends on InterProScan's output order.
+
+## [0.2.0] - phase 2 test run of the thesis code
+
+### Fixed (in `legacy/`)
+- **changes results** (B1): the upstream flank window was one gene off.
+- **changes results** (B2): contig names containing `_` were matched wrongly.
+- (B10): fixed random seed for the assembly draws.
+- (P2-07..09): proteins lost in the InterPro stage.
+
+## [0.1.0] - phase 1 code review
+
+- Review of the thesis code, data flow, parameters and thesis-to-code mapping (`docs/phase1_code_review/`).
