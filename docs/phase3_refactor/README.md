@@ -229,6 +229,40 @@ order of the domain/IPR/GO lists, and one (g8576 ref) in the representative
 assembly, because the legacy table code groups by the string of the domain
 list and takes the first assembly it sees (see open questions).
 
+### Run 3: P3-Q1 and P3-Q3 (job 139020557, commit a4864a1)
+
+The run 2 outputs were first copied to `test_phase3_fixed` (job 139020555);
+the test suite passed on Pegasus (job 139020556, 100 tests). Then
+`balsel run --from-step regions` in `test_phase3`: COMPLETED, exit 0, 1:07:51.
+
+| step | s |
+|---|---|
+| regions | 22.1 |
+| tables | 14.0 |
+| sequences | 1595 |
+| clinker_plots | 549 |
+| interpro_sequences | 365 |
+| clinker_data | 589 |
+| interpro | 923 |
+
+`compare_outputs.py` against run 2:
+`same: 1693, present: 33, DIFFERENT: 8, DIFFERENT table: 1`.
+
+- Final candidates xlsx, `candidate_data_summary.json` and
+  `dropped_candidate_regions.tsv`: identical. P3-Q3 changes no pass/fail
+  decision on this data set.
+- 8 InterProScan TSV files: identical after sorting (InterProScan row order
+  only).
+- `interpro_annotation.xlsx`: 112 → 94 rows, still 30 regions and 300
+  assembly entries. Rows in 10 regions merged because their domains were the
+  same in a different order (e.g. g1539.t1 diver_allele `[DUF7779,
+  Tetratricopeptide repeat]` and `[Tetratricopeptide repeat, DUF7779]`).
+  Per (region, label), the sets of assemblies, domains, IPR entries and GO
+  terms are unchanged, and no assembly appears in two rows of one region.
+- Stability: the table rebuilt with the new code from the run 2 TSV files is
+  identical to the run 3 table (both 94 rows), although InterProScan wrote
+  rows in another order.
+
 ## Questions raised in this phase
 
 1. `interpro_annotation.xlsx` depended on the row order of InterProScan output,
