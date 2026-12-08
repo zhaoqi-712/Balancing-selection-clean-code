@@ -1,5 +1,7 @@
 # balsel: depth-based detection of long-term balancing selection in fungi
 
+[![tests](https://github.com/zhaoqi-712/balancing-selection-clean-code/actions/workflows/tests.yml/badge.svg)](https://github.com/zhaoqi-712/balancing-selection-clean-code/actions/workflows/tests.yml)
+
 `balsel` finds genomic regions that are likely maintained by **long-term
 balancing selection** in a fungal species. Such loci (for example mating-type
 idiomorphs and heterokaryon-incompatibility genes) carry alleles so divergent
@@ -19,6 +21,15 @@ The original thesis scripts are in
 [BenAuxier/long_term_balancing](https://github.com/BenAuxier/long_term_balancing/tree/main/extract_allele/Scripts/input_merged_region)
 and are kept here, unchanged except for documented bug fixes, in
 [`legacy/`](legacy/README.md).
+
+## Documentation
+
+| page | for |
+|---|---|
+| [User guide](docs/user_guide.md) | installation, configuration reference, running, resume, SLURM, outputs, troubleshooting |
+| [Method](docs/method.md) | what is computed, with every rule and threshold, known limitations, changes from the thesis code |
+| [Reproducing the runs](docs/reproducing.md) | the exact config, assembly list, commit and environment of every reported run |
+| [Changelog](CHANGELOG.md) | changes per version, with the ones that change results marked |
 
 ## How it works
 
@@ -55,14 +66,16 @@ samtools, bedtools, AUGUSTUS, clinker, NCBI `datasets`, and InterProScan 5
 (with Java 11) for the last step.
 
 ```bash
-git clone https://github.com/zhaoqi-712/Balancing-selection-clean-code.git
-cd Balancing-selection-clean-code
+git clone https://github.com/zhaoqi-712/balancing-selection-clean-code.git
+cd balancing-selection-clean-code
 conda env create -f envs/legacy.yml      # Python, minimap2, samtools, bedtools, clinker, datasets, Java
 conda env create -f envs/augustus.yml    # AUGUSTUS (separate env to avoid conflicts)
 conda activate balsel-legacy
 pip install -e .                         # installs the `balsel` command
 ```
 
+AUGUSTUS must also be on `PATH` (with `AUGUSTUS_CONFIG_PATH` set) when
+`balsel` runs; the [user guide](docs/user_guide.md#1-installation) shows how.
 InterProScan is installed from the EBI release
 (see `scripts/pegasus/install_interproscan.slurm`). Exact solved environments
 are in `envs/*.lock.yml`.
@@ -101,7 +114,13 @@ sbatch -A <account> -p <partition> -o logs/%x_%j.out \
 ```
 
 A run with 11 *A. fumigatus* genomes takes about 1 h 50 min on 8 cores and
-peaks at about 25 GB of memory (InterProScan).
+peaks at about 25 GB of memory (InterProScan). With 50 or 100 genomes the
+steps up to `tables` take about one hour; see the
+[user guide](docs/user_guide.md#34-run-time-and-memory) for more numbers.
+
+Before a run, check the assembly list: every assembly must be the same
+species as the reference, and near-identical strains or a dominant
+population distort the depth signal ([method](docs/method.md#5-known-limitations)).
 
 ## Main outputs
 
@@ -137,7 +156,8 @@ PYTHONHASHSEED=0 pytest tests/e2e                 # about 2-4 min, needs the too
 ```
 
 The end-to-end test runs a synthetic genome set through the real tools with
-both `balsel` and the thesis code and compares every output file.
+both `balsel` and the thesis code and compares every output file. GitHub
+Actions runs all tests on every push and pull request.
 
 ## Repository layout
 
@@ -149,7 +169,10 @@ envs/                conda environments and lock files
 scripts/             output comparison, assembly selection, SLURM scripts (scripts/pegasus/)
 tests/               unit, legacy-regression and end-to-end tests
 legacy/              the thesis scripts, with documented fixes only
-docs/                review notes and reports of each project phase
+docs/                user guide, method, reproduction guide, and the report of each project phase
+.github/workflows/   continuous integration (tests)
+CHANGELOG.md         changes per version
+CITATION.cff         how to cite
 ```
 
 ## Project status
@@ -159,15 +182,16 @@ is merged.
 
 | phase | content | report |
 |---|---|---|
-| 1 | code review and thesis-to-code mapping | [docs/phase1_code_review](https://github.com/zhaoqi-712/Balancing-selection-clean-code/tree/phase1-code-review/docs/phase1_code_review) (branch `phase1-code-review`) |
+| 1 | code review and thesis-to-code mapping | [docs/phase1_code_review](docs/phase1_code_review/README.md) |
 | 2 | test run of the original code on 10 *A. fumigatus* genomes, bug log, baseline | [docs/phase2_test_run](docs/phase2_test_run/README.md) |
 | 3 | refactor into `balsel` with config, logging, resume and tests | [docs/phase3_refactor](docs/phase3_refactor/README.md) |
-| 4 | other species (*N. crassa*, *B. cinerea*, *C. parasitica*), then 50 and 100 genomes | [docs/species_test](docs/species_test/README.md) (in progress) |
-| 5 | release: licence, changelog, continuous integration, v1.0.0 | planned |
+| 4 | other species (*N. crassa*, *B. cinerea*, *C. parasitica*), then 50 and 100 *A. fumigatus* genomes | [docs/species_test](docs/species_test/README.md), [docs/phase4_scaling](docs/phase4_scaling/assembly_selection.md) (in progress) |
+| 5 | release: documentation, changelog, continuous integration (done); licence, v1.0.0 (open) | this page |
 
 ## Citation and credits
 
-If you use this pipeline, please cite the thesis above. The original pipeline
+If you use this pipeline, please cite the thesis above
+([`CITATION.cff`](CITATION.cff)). The original pipeline
 was developed in the
 [long_term_balancing](https://github.com/BenAuxier/long_term_balancing)
 project. It relies on
