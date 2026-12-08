@@ -85,10 +85,11 @@ def read_gff(gff_path: str, id_label: str = "locus_tag", keep_type: str | None =
             gff_dict[row["seq_ID"]].append(row_data)
     for seq in gff_dict:
         gff_dict[seq].sort(key=lambda x: x["start"])
-    missing = sum(1 for features in gff_dict.values() for f in features if f["id"] == ".")
+    # Only meaningful for a selected feature type (region and sequence_feature lines have no locus_tag)
+    missing = sum(1 for features in gff_dict.values() for f in features if f["id"] == ".") if keep_type else 0
     if missing:
         log.warning("%s: %d %s features have no %s attribute (check annotation.id_label_ref)", gff_path, missing,
-                    keep_type or "", id_label)
+                    keep_type, id_label)
     return annotation_rank(dict(gff_dict))
 
 
