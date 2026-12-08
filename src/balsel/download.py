@@ -133,8 +133,15 @@ def align_assemblies(assembly_list: str, ref_assembly: str, assembly_dir: str, b
     # output name), chunks left by an interrupted run make a new sort fail to write its own chunks while
     # still exiting with status 0, and records are lost (seen on Pegasus, 2026-12-08). So every run sorts
     # with a fresh temporary folder and writes to <bam>.part, which is renamed only after success.
-    tmp_dir = tempfile.mkdtemp(prefix=".samtools_sort_", dir=os.path.dirname(bam))
+    out_dir = os.path.dirname(bam)
     part = f"{bam}.part"
+    # leftovers of interrupted runs: old-style sort chunks, temporary folders and partial BAMs
+    stale = glob.glob(f"{glob.escape(bam)}.tmp.*.bam") + glob.glob(os.path.join(glob.escape(out_dir), ".samtools_sort_*"))
+    stale += [part] if os.path.exists(part) else []
+    for path in stale:
+        log.warning("Removing leftover of an interrupted alignment: %s", path)
+        shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+    tmp_dir = tempfile.mkdtemp(prefix=".samtools_sort_", dir=out_dir)
     q = shlex.quote
     cmd = (f"minimap2 -ax {preset} --secondary=no {thread_opt}{q(ref_assembly)} {' '.join(q(f) for f in files)} "
            f"| samtools view -bS - | samtools sort -T {q(os.path.join(tmp_dir, 'chunk'))} -o {q(part)}")
@@ -142,6 +149,7 @@ def align_assemblies(assembly_list: str, ref_assembly: str, assembly_dir: str, b
         tools.run(["bash", "-o", "pipefail", "-c", cmd])
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+    tools.run(["samtools", "quickcheck", "-v", part])   # fails on a truncated or unreadable BAM
     os.replace(part, bam)
     tools.run(["samtools", "index", bam])
     log.info("Alignment written to %s", bam)
