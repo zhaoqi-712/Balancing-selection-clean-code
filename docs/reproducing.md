@@ -47,11 +47,10 @@ own first.
 | *N. crassa* | `neurospora_crassa_test.yml` (`--to-step tables`) | `neurospora_crassa_test.txt` (9, `469a48ce…`) | `2f4d301` | 724 regions | [species_test](species_test/README.md) |
 | *B. cinerea* | `botrytis_cinerea_test.yml` | `botrytis_cinerea_test.txt` (21, `e293cee6…`) | `2f4d301` | 121 regions | [species_test](species_test/README.md) |
 | *C. parasitica* | `cryphonectria_parasitica_test.yml` | `cryphonectria_parasitica_test.txt` (21, `4ee2b9e5…`) | `2f4d301` | 37 regions, 2 h 40 min | [species_test](species_test/README.md) |
-| Phase 4, N = 50 | `aspergillus_fumigatus_n50.yml` | `aspergillus_fumigatus_n50.txt` (50, `870f7db0…`) | `7b418dd` | 26 regions | [phase4_scaling](phase4_scaling/assembly_selection.md) |
-| Phase 4, N = 100 | `aspergillus_fumigatus_n100.yml` | `aspergillus_fumigatus_n100.txt` (100, `7ec17bb1…`) | `7b418dd` | 24 regions | [phase4_scaling](phase4_scaling/assembly_selection.md) |
+| Phase 4, N = 50 | `aspergillus_fumigatus_n50.yml` | `aspergillus_fumigatus_n50.txt` (50, `870f7db0…`) | `7b418dd` | 26 regions, 2 h 56 min | [phase4_scaling](phase4_scaling/README.md) |
+| Phase 4, N = 100 | `aspergillus_fumigatus_n100.yml` | `aspergillus_fumigatus_n100.txt` (100, `7ec17bb1…`) | `7b418dd` | 24 regions, 2 h 45 min | [phase4_scaling](phase4_scaling/README.md) |
 
-The phase 4 rows give the result of the steps up to `tables`; the later steps were still running when this
-page was written.
+The phase 4 runs were done in two jobs each: `--to-step tables`, then the rest resumed from there.
 
 ## Assembly lists
 

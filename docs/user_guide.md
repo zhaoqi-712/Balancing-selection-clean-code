@@ -192,12 +192,13 @@ Measured on Pegasus with 8 CPUs (A. *fumigatus*, 29 Mb genome):
 |---|---:|---|---|
 | all 11 steps | 11 | 1 h 48 min | 25 GB (InterProScan) |
 | all 11 steps, *C. parasitica* | 21 | 2 h 40 min | 26 GB |
-| steps 1-6 (to `tables`) | 50 | 58 min | 2.4 GB |
-| steps 1-6 (to `tables`) | 100 | 64 min | 2.4 GB |
+| all 11 steps | 50 | 2 h 56 min | 23 GB (2.4 GB up to `tables`) |
+| all 11 steps | 100 | 2 h 45 min | 25 GB (2.4 GB up to `tables`) |
 
 AUGUSTUS on the reference takes about 45 minutes regardless of N. The steps after `tables` scale with
 the number of kept regions; most of that time is AUGUSTUS on the extracted sequences and InterProScan.
-Disk use is about 2.6 GB for N = 50 and 4.4 GB for N = 100 after `tables`.
+Disk use is about 4.7 GB for N = 50 and 6.5 GB for N = 100. The number of assemblies drawn per allele
+group for the plots and InterPro is fixed, so N mainly affects `download` and `align`.
 
 ## 4. Outputs
 

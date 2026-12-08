@@ -115,7 +115,7 @@ sbatch -A <account> -p <partition> -o logs/%x_%j.out \
 
 A run with 11 *A. fumigatus* genomes takes about 1 h 50 min on 8 cores and
 peaks at about 25 GB of memory (InterProScan). With 50 or 100 genomes the
-steps up to `tables` take about one hour; see the
+whole run takes about 3 hours; see the
 [user guide](docs/user_guide.md#34-run-time-and-memory) for more numbers.
 
 Before a run, check the assembly list: every assembly must be the same
@@ -185,7 +185,7 @@ is merged.
 | 1 | code review and thesis-to-code mapping | [docs/phase1_code_review](docs/phase1_code_review/README.md) |
 | 2 | test run of the original code on 10 *A. fumigatus* genomes, bug log, baseline | [docs/phase2_test_run](docs/phase2_test_run/README.md) |
 | 3 | refactor into `balsel` with config, logging, resume and tests | [docs/phase3_refactor](docs/phase3_refactor/README.md) |
-| 4 | other species (*N. crassa*, *B. cinerea*, *C. parasitica*), then 50 and 100 *A. fumigatus* genomes | [docs/species_test](docs/species_test/README.md), [docs/phase4_scaling](docs/phase4_scaling/assembly_selection.md) (in progress) |
+| 4 | other species (*N. crassa*, *B. cinerea*, *C. parasitica*), then 50 and 100 *A. fumigatus* genomes | [docs/species_test](docs/species_test/README.md), [docs/phase4_scaling](docs/phase4_scaling/README.md) |
 | 5 | release: documentation, changelog, continuous integration (done); licence, v1.0.0 (open) | this page |
 
 ## Citation and credits
