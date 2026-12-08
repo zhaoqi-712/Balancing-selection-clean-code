@@ -205,5 +205,8 @@ project. It relies on
 
 ## Licence
 
-Not chosen yet (planned for phase 5). Until then, all rights are reserved by
-the author.
+Not chosen yet. The code in `legacy/` is copied from the
+[long_term_balancing](https://github.com/BenAuxier/long_term_balancing)
+repository, which has no licence file, so the licence will be added after it
+has been agreed with that repository's owner. Until then, all rights are
+reserved by the authors.
