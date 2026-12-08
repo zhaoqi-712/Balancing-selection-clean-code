@@ -48,7 +48,7 @@ All six known loci are kept at N = 11, 50 and 100, and their two allele groups c
 | hetB | AFUA_5G01005 | CHAT domain | no domain |
 | hetC | AFUA_6G13820 | patatin-like phospholipase | no domain |
 | hetD | AFUA_8G01480-01500 | potassium channel; 10 of 15 also nucleoside phosphorylase | potassium channel |
-| hetE | AFUA_6G07010-07030 | Zn(2)Cys(6) / fungal transcription factor, SAM, PH | the same plus NACHT N-terminal (nephrocystin 3) |
+| hetE | AFUA_6G07010-07030 | Zn(2)Cys(6) / fungal transcription factor, SAM, PH | the same plus a nephrocystin 3 N-terminal domain |
 | MAT1-2-4, MAT1-2 | AFUA_3G06160/06170 | MAT alpha 1 HMG-box (MAT1-1 idiomorph) | HMG box (MAT1-2) |
 
 ## Overlap between N
