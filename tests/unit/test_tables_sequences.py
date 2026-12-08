@@ -135,3 +135,13 @@ def test_dropped_regions_table(tmp_path):
              "detail": "no upstream flank genes"}]
     tables.write_dropped_regions(rows, str(tmp_path / "d.tsv"))
     assert (tmp_path / "d.tsv").read_text().splitlines()[1] == "g1.t1\tc\t1\t9\tat sequence end\tno upstream flank genes"
+
+
+def test_refseq_gene_lists_count_each_gene_once():
+    """Several mRNAs of one gene (same locus_tag) are listed once (Neurospora, Botrytis RefSeq GFF)."""
+    from balsel import tables
+    ann = {"chr1": [{"id": "NCU1", "start": 100, "end": 900}, {"id": "NCU1", "start": 150, "end": 900},
+                    {"id": "NCU2", "start": 950, "end": 1200}, {"id": "NCU2", "start": 960, "end": 1100}]}
+    genes, cds = tables.reference_genes_overlapping(ann, "chr1", 500, 1000, {"NCU1": "XP_1", "NCU2": "XP_2"})
+    assert genes == ["NCU1", "NCU2"] and cds == ["XP_1", "XP_2"]
+    assert tables.unique_ids(ann["chr1"]) == ["NCU1", "NCU2"]

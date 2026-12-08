@@ -34,9 +34,9 @@ def region_genes(summary: list[dict], annotation_refseq: dict, annotation_august
         def overlaps(feature):
             return feature["start"] <= r_end and feature["end"] >= r_start
 
-        refseq = [f["id"] for f in annotation_refseq[seq] if overlaps(f)]
+        refseq = unique_ids(f for f in annotation_refseq[seq] if overlaps(f))
         all_refseq.extend(refseq)
-        augustus = [f["id"] for f in annotation_augustus[seq] if overlaps(f)]
+        augustus = unique_ids(f for f in annotation_augustus[seq] if overlaps(f))
         rows.append([name, seq, r_start, r_end, "|".join(refseq), len(refseq), "|".join(augustus), len(augustus)])
 
     with open(region_csv, "w", newline="", encoding="utf-8") as fh:
@@ -64,11 +64,23 @@ def write_dropped_regions(rows: list[dict], path: str) -> str:
     return path
 
 
+def unique_ids(features) -> list[str]:
+    """IDs of ``features`` in order, each once. RefSeq annotations of some species (e.g. Neurospora,
+    Botrytis) have several mRNAs per gene with the same locus_tag; A. fumigatus has none."""
+    ids: list[str] = []
+    for feature in features:
+        if feature["id"] not in ids:
+            ids.append(feature["id"])
+    return ids
+
+
 def reference_genes_overlapping(annotation_sorted: dict, seq: str, start: int, end: int, cds_dict: dict):
     """RefSeq genes (and their protein IDs) that overlap ``seq:start-end``."""
     genes, cds = [], []
     for feature in annotation_sorted[seq]:
         if end < feature["start"] or feature["end"] < start:
+            continue
+        if feature["id"] in genes:      # another transcript (mRNA) of the same gene
             continue
         genes.append(feature["id"])
         if not cds_dict:
