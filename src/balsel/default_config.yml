@@ -66,3 +66,10 @@ interpro:
 
 augustus:
   parallel_reference_runs: true # run the GFF and GFF3 reference annotations at the same time
+  split_reference: true         # speed-up (phase 4): predict each reference sequence in a separate
+                                # process and join the outputs; identical to one run on the whole file
+
+# --- speed-up (phase 4) ------------------------------------------------------------------------------
+threads: null                   # parallel processes for AUGUSTUS and clinker; null = the CPUs given by
+                                # SLURM (SLURM_CPUS_PER_TASK) or, outside SLURM, all CPUs. Results do not
+                                # depend on this value.

@@ -1,8 +1,10 @@
 """Run external programs with logging."""
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 
 from .log import get_logger
 
@@ -29,3 +31,25 @@ def run(cmd, stdout_path: str | None = None, check: bool = True, cwd: str | None
         with open(stdout_path, "w") as out:
             return subprocess.run(cmd, stdout=out, stderr=stderr, check=check, cwd=cwd, shell=shell)
     return subprocess.run(cmd, stderr=stderr, check=check, cwd=cwd, shell=shell)
+
+
+# --- speed-up (phase 4) ----------------------------------------------------------------------------------
+
+def cpu_count(threads=None) -> int:
+    """Number of parallel processes: ``threads`` if set, else SLURM_CPUS_PER_TASK, else all CPUs."""
+    if threads:
+        return max(1, int(threads))
+    slurm = os.environ.get("SLURM_CPUS_PER_TASK")
+    if slurm and slurm.isdigit():
+        return max(1, int(slurm))
+    return max(1, len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1))
+
+
+def parallel_map(func, items, workers: int) -> list:
+    """``[func(x) for x in items]`` with up to ``workers`` threads (the work is done by external programs).
+    Results keep the order of ``items``; the first exception is raised after all started tasks end."""
+    items = list(items)
+    if workers <= 1 or len(items) <= 1:
+        return [func(x) for x in items]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(func, items))
