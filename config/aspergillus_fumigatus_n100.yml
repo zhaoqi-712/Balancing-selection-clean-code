@@ -1,0 +1,12 @@
+# Phase 4 scaling run: 99 A. fumigatus assemblies + Af293 GenBank copy (N = 100) against the
+# Af293 RefSeq reference, on Pegasus. Selection: scripts/select_assemblies.py with the phase 2 rules,
+# near-clones removed (Eric, 2026-12-08): A1160, A1163 (CEA10-derived) and CAPA A/C/D (same patient
+# as CAPA B). See docs/phase4_scaling/assembly_selection.md. All other settings are the defaults.
+species: aspergillus_fumigatus
+reference_genome: GCF_000002655.1
+augustus_species: aspergillus_fumigatus
+base_path: /scratch/martinlab/zhaoqi/balancing_selection/phase4/n100
+assembly_list: data/accessions/aspergillus_fumigatus_n100.txt
+seed: 42
+interpro:
+  workers: 4
