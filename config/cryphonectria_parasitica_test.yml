@@ -1,0 +1,13 @@
+# Other-species test before phase 4 (GFF compatibility and known het/vic loci).
+# Cryphonectria parasitica: reference EP155 + the 20 other assemblies with the highest contig N50, one per strain (N = 21).
+# The GenBank copy of the reference is part of the assembly list, as in the A. fumigatus runs.
+# Selection: docs/species_test/README.md. All other settings are the defaults.
+# AUGUSTUS has no Cryphonectria model; magnaporthe_grisea (also Sordariomycetes) is borrowed.
+species: cryphonectria_parasitica
+reference_genome: GCF_011745365.1
+augustus_species: magnaporthe_grisea
+base_path: /scratch/martinlab/zhaoqi/balancing_selection/species_test
+assembly_list: data/accessions/cryphonectria_parasitica_test.txt
+seed: 42
+interpro:
+  workers: 4

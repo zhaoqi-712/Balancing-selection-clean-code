@@ -1,0 +1,12 @@
+# Other-species test before phase 4 (GFF compatibility and known het/vic loci).
+# Botrytis cinerea: reference B05.10 + the 20 other assemblies with the highest contig N50, one per strain (N = 21).
+# The GenBank copy of the reference is part of the assembly list, as in the A. fumigatus runs.
+# Selection: docs/species_test/README.md. All other settings are the defaults.
+species: botrytis_cinerea
+reference_genome: GCF_000143535.2
+augustus_species: botrytis_cinerea
+base_path: /scratch/martinlab/zhaoqi/balancing_selection/species_test
+assembly_list: data/accessions/botrytis_cinerea_test.txt
+seed: 42
+interpro:
+  workers: 4
