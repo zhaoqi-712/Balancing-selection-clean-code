@@ -76,3 +76,39 @@ def test_candidate_merging_matches_legacy(tmp_path, legacy, seed):
     new_data, new_merge = merge.candidate_regions(str(table), 2.2, 8.8, by_id, 300, 100, 2)
     assert new_data == old_data
     assert new_merge == old_merge
+
+
+@pytest.mark.parametrize("seed", [11, 12, 13])
+def test_fast_depth_functions_match_legacy_on_sparse_positions(tmp_path, legacy, seed):
+    """Speed-up (phase 4): prefix sums and binary search give the same files as the thesis code, also on
+    the sparse position file of intermediate-depth regions and with many regions."""
+    old = legacy("depth_calculation")
+    rng = random.Random(seed)
+    base = tmp_path / "base.txt"
+    write_depth(base, rng, seqs=("chr1", "chr2", "chr3"), length=5000)
+    # non-overlapping regions as from bedtools merge (and some sequences without regions)
+    merged = tmp_path / "merged.bed"
+    with open(merged, "w") as fh:
+        for seq in ("chr1", "chr3"):
+            pos = 0
+            while True:
+                start = pos + rng.randint(1, 300)
+                end = start + rng.randint(1, 250)
+                if end > 5000:
+                    break
+                fh.write(f"{seq}\t{start}\t{end}\n")
+                pos = end
+    old.filter_region_nucleotides(str(base), str(merged), str(tmp_path / "old_pos.txt"))
+    depth.filter_positions_in_regions(str(base), str(merged), str(tmp_path / "new_pos.txt"))
+    assert (tmp_path / "old_pos.txt").read_text() == (tmp_path / "new_pos.txt").read_text()
+
+    gff_path = tmp_path / "a.gff"
+    with open(gff_path, "w") as fh:
+        for i in range(300):
+            s = rng.randint(1, 4900)
+            seq = rng.choice(["chr1", "chr2", "chr3", "chr4"])
+            fh.write(f"{seq}\tAUGUSTUS\ttranscript\t{s}\t{s + rng.randint(0, 600)}\t0.5\t+\t.\tg{i}.t1\n")
+    for name in ("base.txt", "new_pos.txt"):
+        old.calculate_average_depth(str(tmp_path / name), str(gff_path), str(tmp_path / f"old_{name}"))
+        depth.average_depth(str(tmp_path / name), str(gff_path), str(tmp_path / f"new_{name}"))
+        assert (tmp_path / f"old_{name}").read_text() == (tmp_path / f"new_{name}").read_text()

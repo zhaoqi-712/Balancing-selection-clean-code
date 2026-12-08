@@ -4,8 +4,10 @@ Ported from legacy ``depth_calculation.py``.
 """
 from __future__ import annotations
 
+import bisect
 import os
 
+import numpy as np
 import pandas as pd
 
 from . import tools
@@ -25,21 +27,41 @@ def base_depth(bam: str, output_file: str) -> str:
 
 def average_depth(depth_file: str, gff_file: str, output_file: str) -> str:
     """Mean depth over the positions of ``depth_file`` that fall inside each feature of ``gff_file``.
-    Writes the GFF columns plus "average_depth" and "included_bases" (positions found)."""
+    Writes the GFF columns plus "average_depth" and "included_bases" (positions found).
+
+    Speed-up (phase 4): per sequence, the positions are sorted once and the depths summed cumulatively,
+    so each feature needs two binary searches instead of a scan of the whole sequence. Depths are
+    integers, so the sums are exact and the means are the same numbers as before."""
     depth_df = pd.read_csv(depth_file, sep="\t", names=["seqid", "pos", "depth"])
-    depth_groups = {seqid: df for seqid, df in depth_df.groupby("seqid")}
+    index = {}
+    for seqid, df in depth_df.groupby("seqid"):
+        df = df.sort_values("pos", kind="mergesort")
+        pos = df["pos"].to_numpy()
+        depth = df["depth"].to_numpy()
+        if depth.dtype.kind not in "iu" or (len(pos) > 1 and not (np.diff(pos) > 0).all()):
+            index[seqid] = ("table", df)    # not integer depths or repeated positions: original computation
+        else:
+            index[seqid] = ("sums", pos, np.concatenate(([0], np.cumsum(depth, dtype=np.int64))))
     gff_cols = ["seqid", "source", "type", "start", "end", "score", "strand", "phase", "attributes"]
     gff_df = pd.read_csv(gff_file, sep="\t", comment="#", names=gff_cols, dtype={"start": int, "end": int})
 
     avg_depths, bases = [], []
-    for _, row in gff_df.iterrows():
+    for seqid, start, end in zip(gff_df["seqid"], gff_df["start"], gff_df["end"]):
         avg, included = 0, 0
-        df = depth_groups.get(row["seqid"])
-        if df is not None:
-            region = df[(df["pos"] >= row["start"]) & (df["pos"] <= row["end"])]
+        entry = index.get(seqid)
+        if entry is not None and entry[0] == "table":
+            df = entry[1]
+            region = df[(df["pos"] >= start) & (df["pos"] <= end)]
             included = region["pos"].nunique()
             if included > 0:
                 avg = region["depth"].mean()
+        elif entry is not None:
+            _, pos, sums = entry
+            lo = int(np.searchsorted(pos, start, side="left"))
+            hi = int(np.searchsorted(pos, end, side="right"))
+            included = hi - lo
+            if included > 0:
+                avg = np.float64(sums[hi] - sums[lo]) / included
         avg_depths.append(avg)
         bases.append(included)
     gff_df["average_depth"] = avg_depths
@@ -82,7 +104,10 @@ def filter_region_length(bed_in: str, bed_out: str, min_length: int) -> str:
 
 
 def filter_positions_in_regions(depth_file: str, region_bed: str, output_file: str) -> str:
-    """Lines of ``depth_file`` whose position lies inside one of the BED regions."""
+    """Lines of ``depth_file`` whose position lies inside one of the BED regions.
+
+    Speed-up (phase 4): the regions come from ``bedtools merge`` and do not overlap, so the region that
+    can contain a position is found by binary search instead of testing every region of the sequence."""
     regions: dict[str, list[tuple[int, int]]] = {}
     with open(region_bed) as fh:
         for line in fh:
@@ -90,16 +115,24 @@ def filter_positions_in_regions(depth_file: str, region_bed: str, output_file: s
             if len(cols) < 3:
                 continue
             regions.setdefault(cols[0], []).append((int(cols[1]), int(cols[2])))
+    starts: dict[str, list[int]] = {}
     for seqid in regions:
         regions[seqid].sort()
+        starts[seqid] = [start for start, _ in regions[seqid]]
+        for (_, end), (next_start, _) in zip(regions[seqid], regions[seqid][1:]):
+            if next_start < end:
+                raise ValueError(f"overlapping regions in {region_bed} on {seqid}")
     with open(depth_file) as infile, open(output_file, "w") as out:
         for line in infile:
             seqid, pos, _ = line.split()
+            seq_regions = regions.get(seqid)
+            if not seq_regions:
+                continue
             pos = int(pos)
-            for start, end in regions.get(seqid, ()):
-                if start < pos <= end:
-                    out.write(line)
-                    break
+            # last region with start < pos; the regions do not overlap, so it is the only candidate
+            i = bisect.bisect_left(starts[seqid], pos) - 1
+            if i >= 0 and pos <= seq_regions[i][1]:
+                out.write(line)
     return output_file
 
 
