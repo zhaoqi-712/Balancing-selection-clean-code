@@ -1,0 +1,121 @@
+# Method
+
+This page describes what `balsel` computes, with the exact rules and thresholds of the code. The idea and
+the evaluation are from the MSc thesis (Leng 2026); a longer plain-language explanation with references to
+the thesis pages is in [phase1_code_review/06_method_explained.md](phase1_code_review/06_method_explained.md).
+
+## 1. Idea
+
+Long-term balancing selection keeps two or more allele types at a locus for so long that their sequences
+diverge beyond alignment (idiomorphs), as at fungal mating-type and heterokaryon-incompatibility (*het*)
+loci. SNP-based scans cannot see such loci, because the alternative alleles do not align.
+
+`balsel` uses exactly that. It aligns the assemblies of many strains of one species to a reference genome
+and counts, for every reference base, how many assemblies align there (the depth). At an idiomorph locus,
+strains with the reference allele align and strains with another allele do not, so the depth is
+intermediate, while the conserved genes around the locus are aligned in all strains.
+
+The target signature is: **conserved flanks, a middle part present in some strains and absent or
+unalignable in others, and neither allele group rare.**
+
+## 2. Candidate genes and regions
+
+N is the number of assemblies in the list (the reference's own GenBank copy counts if it is in the list).
+
+1. **Alignment.** Every assembly is aligned to the reference with minimap2 `asm5` (about 5 % sequence
+   divergence accepted). All alignments go into one BAM file.
+2. **Depth.** `bedtools genomecov -d` gives the number of aligned assemblies at every reference base.
+   A base counts whatever the alignment looks like: partial and split alignments add depth too.
+3. **Intermediate-depth stretches.** Bases with 0.2 N ≤ depth ≤ 0.8 N are joined when they are at most
+   2 bp apart; stretches longer than 200 bp are kept.
+4. **Gene annotation.** The reference is annotated with AUGUSTUS; these gene models are the units of the
+   analysis. RefSeq genes are used for the result tables and GO lists.
+5. **Candidate genes.** An AUGUSTUS gene is a candidate when it is longer than 300 bp, at least 100 of its
+   bases lie in intermediate-depth stretches, and the mean depth over those bases is strictly between
+   0.2 N and 0.8 N.
+6. **Candidate regions.** Candidate genes on the same sequence whose positions in the gene order differ by
+   at most 2 (adjacent, or one gene in between) are merged into one region, named
+   `<first gene>-<last gene>`.
+
+## 3. Flank and allele-group checks
+
+For each region (code: `positions.analyze_candidates`):
+
+1. **Flank window.** The 5 genes upstream and the 5 genes downstream of the region. A region with no flank
+   gene on one side is dropped (`at sequence end`).
+2. **Flank depth.** The mean depth of the flank genes on one side, taken over the flank genes that exist,
+   must be at least 0.2 N on at least one side (`flank depth`).
+3. **Allele groups.** An assembly belongs to the **reference group** when one single alignment covers the
+   whole region and spans at least 90 % of its length on the assembly. All other assemblies form the
+   **divergent group**.
+4. **Anchors.** For each assembly, the outermost upstream and outermost downstream flank gene that one of
+   its alignments fully covers are its anchors. The anchors must lie on the same contig, and the distance
+   between them must differ from the reference distance by less than 250 %. Assemblies that fail are not
+   counted.
+5. **Group sizes.** The region is kept when both groups have at least one assembly (`empty allele group`),
+   at least 0.3 N assemblies have anchors (`too few assemblies`), and each group has at least 0.1 N
+   assemblies (`small allele group`).
+
+Every dropped region is written to `results/dropped_candidate_regions.tsv` with its reason and numbers.
+
+## 4. Sequences, clinker and InterPro
+
+For each kept region:
+
+1. Using the anchor coordinates, the region plus 5 kb on each side is extracted from up to 7 randomly drawn
+   assemblies per group (seed 42) and from the reference, and annotated with AUGUSTUS.
+2. clinker draws the gene order of these sequences (`results/clinker_results/`).
+3. Up to 15 assemblies per group in total are compared with clinker at a low identity cut-off. Starting
+   next to the region and moving outwards, the first reference gene with an identity of at least 0.85 in
+   at least 60 % of the assemblies of both groups is the conserved anchor on that side (up to 4 genes are
+   tried per side). The genes between the two anchors in each assembly are the idiomorph genes.
+4. Their proteins are annotated with InterProScan (Pfam), and the domains are tabulated per region and
+   allele group (`results/interpro_annotation.xlsx`).
+
+## 5. Known limitations
+
+From the thesis:
+
+- **Population structure.** Cryptic species or strongly separated subpopulations create many regions with
+  an intermediate frequency of divergent sequence. In the phase 4 test, 90 % of the 724 *N. crassa*
+  regions were driven by five divergent assemblies ([species_test](species_test/README.md)).
+- **Insertions.** A divergent allele that aligns as an insertion does not lower the depth and is missed.
+- **Interpretation.** Intermediate-frequency divergent alleles can also come from recent selection or
+  migration, not only long-term balancing selection.
+- **Annotation.** Differences between AUGUSTUS and RefSeq gene models can misplace a region.
+
+Found in this project:
+
+- **Only the reference allele is seen.** The groups are "like the reference" against "everything else".
+  If the reference allele is rare (below 0.2 N) or nearly fixed, the locus is not found.
+- **Long merged regions.** Depth is counted per base, but the reference group needs one alignment over the
+  whole region. In long regions (tens of kb, several genes) an indel or contig break splits the alignment,
+  and strains with the reference allele end up in the divergent group. Such regions either fail the
+  group-size check or pass with an unbalanced split, so their group sizes should be read with care.
+- **Assembly list.** Every assembly counts towards N. A misassigned assembly (in phase 4 an NCBI
+  *A. fumigatus* entry that aligned to 0.02 % of the reference) or a set of near-identical strains (clones,
+  serial isolates) shifts the depth window and the group counts. Check the list before running
+  ([user_guide.md, 2.1](user_guide.md#21-assembly-list)).
+- **Small N.** With N = 10 one assembly per group is enough to pass the group-size check, so results are
+  noisy. The thesis found 75-80 % sensitivity with about 30 genomes and 80-90 % with more than 100.
+
+## 6. Changes from the thesis code
+
+`balsel` reproduces the thesis code's outputs file by file on the 10-genome *A. fumigatus* test set, except
+for these fixes, each approved before it was made. Details and evidence are in
+[phase2_test_run/bug_log.md](phase2_test_run/bug_log.md) and [phase3_refactor](phase3_refactor/README.md).
+
+| id | change | effect on results |
+|---|---|---|
+| B1 | the upstream flank window started one gene too close (it contained the candidate gene) | flank checks use the five genes the thesis describes |
+| B2 | contig names were cut at `_` and matched as substrings | the right contig is extracted when names contain `_` |
+| B10 | fixed random seed and `PYTHONHASHSEED=0` | the drawn assemblies, plots and InterPro tables are reproducible |
+| P2-07..09 | InterPro-stage protein extraction lost single-line sequences and passed non-FASTA files | proteins that were lost are now annotated |
+| B24 / P2-N1 | flank windows found by gene ID instead of coordinates | regions at sequence starts are no longer lost; regions without flanks are dropped with a reason |
+| P2-R4 | region gene lists use interval overlap | RefSeq genes that contain a whole region are listed |
+| P3-Q1 | InterPro domains ordered by position; rows sorted by assembly | the annotation table no longer depends on InterProScan's output order |
+| P3-Q3 | flank depth is the mean over the flank genes that exist, not divided by 5 | near sequence ends more regions can pass |
+| (phase 4) | RefSeq genes with several mRNAs are listed once | no duplicate gene IDs in the tables |
+| (phase 4) | the alignment step sorts in a fresh temporary folder and checks the BAM | a rerun after an interrupted job can no longer lose alignments silently |
+
+The original thesis scripts, with only the first four fixes, are kept in [`legacy/`](../legacy/README.md).
