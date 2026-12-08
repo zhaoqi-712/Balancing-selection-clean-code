@@ -34,9 +34,10 @@ def run_clinker(sequence_path: str, output_path: str, identity: float, mode: str
 
     mode "plot": HTML plot ``<region>_plot.html``; mode "data": comparison table ``<region>_data.txt``.
 
-    Speed-up (phase 4): regions are independent, so up to ``workers`` clinker runs go at the same time,
-    each with one alignment process (``-j 1``). clinker keeps the order of its pairwise alignments
-    whatever the number of processes, so the outputs are the same as with its default (all CPUs)."""
+    Regions run one after another, each with ``workers`` alignment processes (``-j``). Running regions
+    in parallel with one process each was slower on Pegasus (a few large regions dominate), so it is not
+    used. clinker keeps the order of its pairwise alignments (``Pool.starmap``) for any ``-j``, so the
+    outputs are the same as with its default (all CPUs of the node)."""
     tools.require("clinker")
     os.makedirs(output_path, exist_ok=True)
     jobs = []
@@ -54,8 +55,7 @@ def run_clinker(sequence_path: str, output_path: str, identity: float, mode: str
         else:
             out = os.path.join(output_path, f"{region}_data.txt")
             cmd = ["clinker", "--force", *gff_files, "-o", out, "-i", str(identity)]
-        if workers > 1:
-            cmd += ["-j", "1"]
+        cmd += ["-j", str(max(1, workers))]
         jobs.append((folder, cmd, out))
 
     def one(job):
@@ -67,6 +67,6 @@ def run_clinker(sequence_path: str, output_path: str, identity: float, mode: str
             log.error("clinker failed for %s: %s", folder, err)
             return None
 
-    outputs = [out for out in tools.parallel_map(one, jobs, workers) if out]
+    outputs = [out for out in map(one, jobs) if out]
     log.info("clinker (%s): %d regions, outputs in %s", mode, len(outputs), output_path)
     return outputs
