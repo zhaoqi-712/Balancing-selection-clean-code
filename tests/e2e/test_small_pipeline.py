@@ -212,7 +212,12 @@ def test_small_pipeline_matches_legacy(tmp_path):
 
     new_files = tree(new_base / SPECIES, skip=(".balsel", "logs", "results/clinker_results"))
     old_files = tree(old_base / SPECIES, skip=("results/clinker_results",))
-    assert set(new_files) == set(old_files)
+    # files added by the refactor (not written by the thesis code)
+    assert set(new_files) - set(old_files) == {"results/dropped_candidate_regions.tsv"}
+    assert set(old_files) <= set(new_files)
+    new_files = {rel: path for rel, path in new_files.items() if rel in old_files}
+
+    import pandas as pd
     import pysam
 
     def content(path, base):
@@ -226,8 +231,20 @@ def test_small_pipeline_matches_legacy(tmp_path):
 
     different = [rel for rel in sorted(new_files) if not rel.endswith(".xlsx")
                  and content(new_files[rel], new_base) != content(old_files[rel], old_base)]
-    assert different == []
-    import pandas as pd
+    # P2-R4 (approved): gene lists use interval overlap and are written sorted, so they may only gain genes
+    gene_lists = {"go_analysis/all_candidate_genes.txt", "statistics_data/all_candidate_genes.txt"}
+    for rel in gene_lists & set(different):
+        old_genes = set(open(old_files[rel]).read().split())
+        new_genes = set(open(new_files[rel]).read().split())
+        assert old_genes <= new_genes, rel
+    region_tables = {"results/genomic_region_genes.csv", "statistics_data/genomic_region_genes.csv"}
+    for rel in region_tables & set(different):
+        old_df, new_df = pd.read_csv(old_files[rel]), pd.read_csv(new_files[rel])
+        assert list(old_df["genomic_region"]) == list(new_df["genomic_region"]), rel
+        for col in ("RefSeq_genes", "Augustus_genes"):
+            for o, n_ in zip(old_df[col].fillna(""), new_df[col].fillna("")):
+                assert set(o.split("|")) - {""} <= set(n_.split("|")) - {""}, rel
+    assert [rel for rel in different if rel not in gene_lists | region_tables] == []
     for rel in (f"results/{SPECIES}_final_candidates.xlsx", f"statistics_data/{SPECIES}_final_candidates.xlsx"):
         pd.testing.assert_frame_equal(pd.read_excel(new_files[rel]), pd.read_excel(old_files[rel]))
     assert sorted(os.listdir(new_base / SPECIES / "results" / "clinker_results")) == \
