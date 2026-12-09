@@ -263,7 +263,10 @@ def _md5(path: str) -> str:
     return digest.hexdigest()
 
 
-def step_fingerprint(step: Step, cfg: dict) -> str:
+def step_fingerprint(step: Step, cfg: dict, legacy: bool = False) -> str:
+    """Hash of the settings a step depends on. Local files count by content (md5), not by path, so the
+    same file reached through another path (e.g. /scratch vs /gpfs/.../scratch) is not a change.
+    ``legacy=True`` gives the hash of earlier versions, which also included the assembly_list path."""
     data = {k: _get(cfg, k) for k in step.config_keys}
     for key in LOCAL_FILE_KEYS:
         if key in data:
@@ -275,6 +278,8 @@ def step_fingerprint(step: Step, cfg: dict) -> str:
     if "assembly_list" in data:
         with open(cfg["assembly_list"], "rb") as fh:
             data["assembly_list_md5"] = hashlib.md5(fh.read()).hexdigest()
+        if not legacy:
+            del data["assembly_list"]
     text = json.dumps(data, sort_keys=True, default=str)
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
@@ -289,7 +294,8 @@ def step_is_current(step: Step, ctx: Context) -> tuple[bool, str]:
         return False, "not run before"
     with open(path) as fh:
         state = json.load(fh)
-    if state.get("fingerprint") != step_fingerprint(step, ctx.cfg):
+    # a fingerprint written by an earlier version is still accepted, so existing runs are not redone
+    if state.get("fingerprint") not in (step_fingerprint(step, ctx.cfg), step_fingerprint(step, ctx.cfg, legacy=True)):
         return False, "settings changed"
     missing = [o for o in step.outputs(ctx.paths) if not os.path.exists(o)]
     if missing:

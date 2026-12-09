@@ -193,8 +193,10 @@ All paths are under `<base_path>/<species>/`.
 ### 3.2 Resume
 
 When a step finishes, `balsel` writes `<base_path>/<species>/.balsel/<step>.json` with a fingerprint of
-the settings the step depends on (and the md5 of the assembly list), its run time and the `balsel`
-version. On the next run a step is skipped when that file exists, the fingerprint matches and its outputs
+the settings the step depends on, its run time and the `balsel` version. Input files (the assembly list,
+a local reference) count by content (md5), not by path, so the same file reached through another path,
+such as `/scratch/...` and `/gpfs/.../scratch/...`, does not trigger a rerun. Fingerprints written by
+earlier versions, which also held the assembly list path, are still accepted. On the next run a step is skipped when that file exists, the fingerprint matches and its outputs
 exist. As soon as one step runs, all later steps run too. The settings of each run are saved in
 `.balsel/config_used.yml`.
 

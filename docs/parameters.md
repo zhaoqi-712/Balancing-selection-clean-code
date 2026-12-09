@@ -46,7 +46,7 @@ its CDS features need the attributes named by `annotation.id_label_ref` and `ann
 (section 2).
 
 **Assembly list.** You write this list. `balsel` does not choose assemblies, so the list file fully
-defines the input genomes; its md5 is part of the resume fingerprint. N, the number of lines, scales every
+defines the input genomes; its content (md5), not its path, is part of the resume fingerprint. N, the number of lines, scales every
 depth and group threshold (section 8). Every line should be an assembly of the reference species: a
 misassigned or duplicated assembly shifts all thresholds. `scripts/select_assemblies.py` can draft a list
 from NCBI metadata (see the [user guide](user_guide.md#21-assembly-list)).

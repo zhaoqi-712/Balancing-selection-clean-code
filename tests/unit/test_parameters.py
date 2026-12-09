@@ -1,5 +1,6 @@
 """Settings opened in phase 5 (Zhaoqi Leng's parameter review, 2026-12-09): their defaults reproduce the thesis
 code, other values change only what they should, and bad annotation settings stop the run early."""
+import os
 import pytest
 import yaml
 
@@ -196,7 +197,7 @@ def test_download_fingerprint_unchanged_without_local_files(tmp_path):
     step = pipeline.STEPS[0]
     old = pipeline.Step(step.name, step.description, step.func, step.outputs,
                         ["species", "reference_genome", "assembly_list"])
-    assert pipeline.step_fingerprint(step, cfg) == pipeline.step_fingerprint(old, cfg)
+    assert pipeline.step_fingerprint(step, cfg, legacy=True) == pipeline.step_fingerprint(old, cfg, legacy=True)
 
     fasta, gff_file = local_files(tmp_path)
     cfg_local = load_config(write(tmp_path, {**REQ, "assembly_list": str(acc), "reference_fasta": str(fasta),
@@ -318,3 +319,42 @@ def test_reference_region_renames_type_ref(tmp_path):
     # another annotation whose transcripts are typed "transcript" keeps them as they are
     other = gff_text.replace("\tmRNA\t", "\ttranscript\t")
     assert _reference_region_types(tmp_path / "b", other, "transcript") == ["gene", "transcript", "CDS"]
+
+
+# --- assembly list counts by content, not by path ------------------------------------------------------
+
+def test_download_fingerprint_ignores_assembly_list_path(tmp_path):
+    from balsel import pipeline
+    first, second = tmp_path / "a", tmp_path / "b"
+    first.mkdir()
+    second.mkdir()
+    (first / "acc.txt").write_text("GCA_1.1\nGCA_2.1\n")
+    (second / "acc.txt").write_text("GCA_1.1\nGCA_2.1\n")
+    cfg = load_config(write(tmp_path, {**REQ, "assembly_list": str(first / "acc.txt")}))
+    step = pipeline.STEPS[0]
+    fp = pipeline.step_fingerprint(step, cfg)
+    assert fp == pipeline.step_fingerprint(step, dict(cfg, assembly_list=str(second / "acc.txt")))
+    (second / "acc.txt").write_text("GCA_1.1\n")
+    assert fp != pipeline.step_fingerprint(step, dict(cfg, assembly_list=str(second / "acc.txt")))
+    # the legacy hash still depends on the path, as before
+    assert pipeline.step_fingerprint(step, cfg, legacy=True) != fp
+
+
+def test_resume_accepts_fingerprint_of_earlier_versions(tmp_path):
+    import json
+    from balsel import pipeline
+    acc = tmp_path / "acc.txt"
+    acc.write_text("GCA_1.1\n")
+    cfg = load_config(write(tmp_path, {**REQ, "assembly_list": str(acc)}))
+    ctx = pipeline.Context(cfg)
+    step = pipeline.STEPS[0]
+    os.makedirs(ctx.paths.state_dir, exist_ok=True)
+    for out in step.outputs(ctx.paths):
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        open(out, "w").close()
+    state = os.path.join(ctx.paths.state_dir, f"{step.name}.json")
+    for fingerprint, expected in [(pipeline.step_fingerprint(step, cfg, legacy=True), True),
+                                  (pipeline.step_fingerprint(step, cfg), True), ("0" * 16, False)]:
+        with open(state, "w") as fh:
+            json.dump({"step": step.name, "fingerprint": fingerprint}, fh)
+        assert pipeline.step_is_current(step, ctx)[0] is expected
