@@ -18,6 +18,9 @@ pipeline's output compared with the version before; each of them was approved be
   `flanks.min_depth_fraction` and `flanks.depth_rule` (flank depth cutoff and whether one or both sides must
   reach it; before, the cutoff was `depth.lower_fraction`), `flanks.min_group_fraction` (before,
   `min_alignment_fraction` / 3), `augustus.extra_args` and `interpro.extra_args`.
+- `flanks.group_by: coverage` with `flanks.group_min_coverage` (0.9): an assembly joins the reference allele
+  group when its alignments together cover 90 % of the candidate region, so split alignments count. The
+  default `region` keeps the thesis rule (one alignment over the whole region).
 - Local reference: `reference_fasta` and `reference_gff` (GFF3) instead of downloading `reference_genome`, and
   `annotation.protein_id_label` for annotations that do not use NCBI's `protein_id`. Existing runs keep
   their download step.

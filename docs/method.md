@@ -48,7 +48,9 @@ For each region (code: `positions.analyze_candidates`):
    `flanks.depth_rule`).
 3. **Allele groups.** An assembly belongs to the **reference group** when one single alignment covers the
    whole region and spans at least 90 % of its length on the assembly. All other assemblies form the
-   **divergent group**.
+   **divergent group**. With `flanks.group_by: coverage` an assembly is in the reference group when its
+   alignments together cover at least 90 % (`flanks.group_min_coverage`) of the region, so an alignment
+   split by an indel or a contig break still counts (see "Long merged regions" below).
 4. **Anchors.** For each assembly, the outermost upstream and outermost downstream flank gene that one of
    its alignments fully covers are its anchors. The anchors must lie on the same contig, and the distance
    between them must differ from the reference distance by less than 250 %. Assemblies that fail are not
@@ -93,6 +95,7 @@ Found in this project:
   whole region. In long regions (tens of kb, several genes) an indel or contig break splits the alignment,
   and strains with the reference allele end up in the divergent group. Such regions either fail the
   group-size check or pass with an unbalanced split, so their group sizes should be read with care.
+  `flanks.group_by: coverage` counts split alignments; it is off by default because it changes results.
 - **Assembly list.** Every assembly counts towards N. A misassigned assembly (in phase 4 an NCBI
   *A. fumigatus* entry that aligned to 0.02 % of the reference) or a set of near-identical strains (clones,
   serial isolates) shifts the depth window and the group counts. Check the list before running
@@ -100,7 +103,17 @@ Found in this project:
 - **Small N.** With N = 10 one assembly per group is enough to pass the group-size check, so results are
   noisy. The thesis found 75-80 % sensitivity with about 30 genomes and 80-90 % with more than 100.
 
-## 6. Changes from the thesis code
+## 6. Open questions
+
+Recorded for later decisions; nothing in the code depends on them yet.
+
+- **Alignment quality (MAPQ).** Depth and allele groups count every alignment, whatever its mapping
+  quality, and supplementary alignments count too (the thesis code has a commented-out filter at
+  `analyze_position.py:54`). Alignments of paralogs, transposons or other repeats with MAPQ near 0 can raise
+  the depth of a reference gene or create intermediate depth in gene families. A `depth.min_mapq` setting
+  (default 0, the current behaviour) was discussed on 2026-12-09 and postponed by Eric.
+
+## 7. Changes from the thesis code
 
 `balsel` reproduces the thesis code's outputs file by file on the 10-genome *A. fumigatus* test set, except
 for these fixes, each approved before it was made. Details and evidence are in

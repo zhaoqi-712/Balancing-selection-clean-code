@@ -65,7 +65,9 @@ A text file with one NCBI assembly accession per line (`GCA_...` or `GCF_...`), 
 The number of lines is N, which sets all depth thresholds, so every assembly should be the same species
 as the reference.
 
-`scripts/select_assemblies.py` builds such a list from NCBI metadata. It ranks assemblies by assembly
+The list is written by hand: `balsel` never chooses assemblies itself, so the list file fully defines the
+input genomes (its md5 is part of the resume fingerprint). `scripts/select_assemblies.py` is an optional
+helper that drafts such a list from NCBI metadata. It ranks assemblies by assembly
 level and then contig N50, and drops assemblies without a strain name, assemblies NCBI flags as atypical,
 duplicate strains and the reference strain:
 
@@ -141,6 +143,8 @@ Relative paths are relative to the directory `balsel` is started from.
 | `flanks.min_group_fraction` | 0.1 | each allele group ≥ this × N (thesis code: `min_alignment_fraction` / 3) |
 | `flanks.max_interval_difference_pct` | 250 | allowed difference of the flank-to-flank distance from the reference (%) |
 | `flanks.min_read_length_fraction` | 0.9 | an alignment must span ≥ 90 % of the interval on the assembly |
+| `flanks.group_by` | `region` | reference allele group: `region` = one alignment covers the whole candidate region (thesis code); `coverage` = the assembly's alignments together cover ≥ `group_min_coverage` of it, so split alignments count |
+| `flanks.group_min_coverage` | 0.9 | coverage needed with `group_by: coverage` |
 | `extraction.extend` | 5000 | bp added on both sides of the extracted sequences |
 | `extraction.assemblies_visualization` | 7 | assemblies drawn per allele group for the clinker plots |
 | `extraction.assemblies_interpro` | 15 | assemblies per allele group in total for InterPro |
