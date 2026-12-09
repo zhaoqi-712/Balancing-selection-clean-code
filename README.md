@@ -102,6 +102,15 @@ InterProScan is installed from the EBI release
 (see `scripts/pegasus/install_interproscan.slurm`). Exact solved environments
 are in `envs/*.lock.yml`.
 
+**Or with Docker** (all tools except InterProScan, exact versions from the lock files):
+
+```bash
+docker build -t balsel .
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/work -w /work balsel config/my_species.yml
+```
+
+Apptainer/Singularity and mounting InterProScan: [user guide, 1.1](docs/user_guide.md#11-with-docker-or-apptainer).
+
 ## Quick start
 
 **1. Choose the assemblies**, all of the same species as the reference: either a text file with one NCBI
@@ -212,6 +221,7 @@ rows of each region; `dropped_candidate_regions.tsv` explains why a region you e
 | [Method](docs/method.md) | what is computed, with every rule and threshold, known limitations, changes from the thesis code |
 | [Reproducing the runs](docs/reproducing.md) | the exact config, assembly list, commit and environment of every reported run |
 | [Changelog](CHANGELOG.md) | changes per version, with the ones that change results marked |
+| [Making a release](docs/releasing.md) | version numbers, the Docker image on ghcr.io, the Zenodo DOI |
 
 ## Reproducibility
 
