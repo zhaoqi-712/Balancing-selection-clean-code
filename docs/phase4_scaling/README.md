@@ -81,5 +81,38 @@ dropped as "small allele group". They pass the depth step because depth counts e
 reference group needs one alignment over the whole region; in a long merged region (here 54 kb, 10 genes)
 almost no assembly has one. The same effect is visible, less extreme, in kept regions: g3127-g3137 at
 N = 100 (48.7 kb, reference group 15 after the flank checks) and g7127-g7135 at N = 50 (74 kb, reference
-group 5, just at the minimum). Zhaoqi Leng decided to keep the grouping rule unchanged for now; whether to group
-by the candidate genes instead is an open question.
+group 5, just at the minimum). Zhaoqi Leng decided to keep the grouping rule unchanged as the default and to add
+`flanks.group_by: coverage` as an option (phase 5); the comparison is below.
+
+## Grouping rule: `region` against `coverage` (phase 5)
+
+Commit `299169a`, configs as above plus `flanks: {group_by: coverage, group_min_coverage: 0.9}`, steps
+`regions` and `tables` rerun on copies of the phase 4 runs (SLURM jobs 139035081 and 139035082, about 6 min
+each). The recomputed depth tables and filtered GFFs were identical (md5) to phase 4.
+
+| | kept, `region` | kept, `coverage` | gained | lost |
+|---|---:|---:|---:|---:|
+| N = 50 | 26 | 22 | 2 | 6 |
+| N = 100 | 24 | 19 | 3 | 8 |
+
+Reference / divergent group sizes, `region` → `coverage`:
+
+- **Gained** (long regions whose reference group was undercounted): N = 100 g2827 (1/50 → 17/34),
+  g3223-g3232 (1/80 → 46/35), g4217-g4219 (1/71 → 46/26); N = 50 g3230-g3232 (1/39 → 26/14),
+  g4217-g4219 (1/43 → 25/19).
+- **Lost** at N = 100: the divergent group became empty or 1 in g4143-g4145 (28/71 → 99/0), g4204
+  (70/23 → 93/0), g5299-g5302 (79/20 → 99/0), g5778-g5779 (27/69 → 96/0), g8088 (24/64 → 88/0) and g5383
+  (32/34 → 65/1); too small in g3127-g3137 (15/20 → 29/6) and g5230-g5231 (18/17 → 28/7). At N = 50 the
+  same kind of regions were lost (g4143-g4145, g4204, g5300, g5383, g5778-g5779, g8088).
+- **Swapped**: g1913 (N = 100 16/80 → 72/24; N = 50 11/38 → 39/10) and g3123-g3137 at N = 50 (8/19 → 19/8).
+- g7127-g7135 (N = 50, 74 kb) is unchanged (5/23).
+- **Known loci**: all kept under both rules; hetA, hetB, hetC, hetE and MAT1-2 have identical groups, hetD
+  changes slightly (N = 100 55/39 → 58/36; N = 50 24/24 → 27/21).
+
+Why regions are lost: `coverage` measures coverage over the whole merged region. When the divergent part is a
+short insertion or deletion (a few hundred bp in a region of several kb, e.g. g4204, 8.9 kb), an assembly
+that lacks it still covers more than 90 % of the region and counts as reference, so the divergent group
+empties. `coverage` with 0.9 therefore suits long regions split by breakpoints but hides short
+presence/absence differences. Measuring coverage only over the candidate genes, or over the
+intermediate-depth bases, would avoid both effects; this is not implemented. Per-region tables:
+`phase5_grouping/compare_n50.tsv` and `compare_n100.tsv` on Pegasus.

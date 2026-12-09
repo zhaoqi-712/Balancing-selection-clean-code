@@ -126,7 +126,10 @@ Found in this project:
   whole region. In long regions (tens of kb, several genes) an indel or contig break splits the alignment,
   and strains with the reference allele end up in the divergent group. Such regions either fail the
   group-size check or pass with an unbalanced split, so their group sizes should be read with care.
-  `flanks.group_by: coverage` counts split alignments; it is off by default because it changes results.
+  `flanks.group_by: coverage` counts split alignments; it is off by default because it changes results,
+  and because it misses short presence/absence differences (a deletion of less than 1 − *c* of the region
+  leaves the divergent group empty); see the
+  [comparison](phase4_scaling/README.md#grouping-rule-region-against-coverage-phase-5).
 - **Assembly list.** Every assembly counts towards N. A misassigned assembly (in phase 4 an NCBI
   *A. fumigatus* entry that aligned to 0.02 % of the reference) or a set of near-identical strains (clones,
   serial isolates) shifts the depth window and the group counts. Check the list before running

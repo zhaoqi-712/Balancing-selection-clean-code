@@ -217,7 +217,12 @@ The checks run in this order:
    `group_min_coverage` of the region, so an alignment split by an indel, a contig break or a small
    rearrangement still counts. All other assemblies form the divergent group. `region` undercounts the
    reference group in long regions (tens of kb, several genes), where few assemblies have one unbroken
-   alignment; `coverage` corrects that but changes results, so it is off by default.
+   alignment; `coverage` corrects that but changes results, so it is off by default. `coverage` has its
+   own blind spot: coverage is measured over the whole region, so when the divergent part is a short
+   insertion or deletion (under 1 − c of the region), assemblies without it still reach c and count as
+   reference. On 50 and 100 *A. fumigatus* genomes it gained 2-3 long regions and lost 6-8 regions of
+   this kind; the known loci were kept under both rules
+   ([comparison](phase4_scaling/README.md#grouping-rule-region-against-coverage-phase-5)).
 
    <img src="img/grouping.svg" width="820" alt="Three assemblies under the two grouping rules: A, one alignment over the whole region, is in the reference group under both; B, two alignment pieces covering 96 %, is divergent under region and reference under coverage; C, not aligned in the region, is divergent under both.">
 
