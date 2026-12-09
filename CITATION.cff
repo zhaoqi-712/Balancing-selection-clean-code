@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the thesis below."
+title: "balsel: depth-based detection of long-term balancing selection in fungi"
+type: software
+authors:
+  - family-names: Leng
+    given-names: Zhaoqi
+repository-code: "https://github.com/zhaoqi-712/balancing-selection-clean-code"
+version: 0.3.0.dev0
+preferred-citation:
+  type: thesis
+  thesis-type: "MSc thesis"
+  title: "Genome-wide depth-based identification of long-term balancing selection in fungi reveals its unexplored genomic features"
+  authors:
+    - family-names: Leng
+      given-names: Zhaoqi
+  institution:
+    name: "Wageningen University"
+  year: 2026

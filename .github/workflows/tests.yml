@@ -1,0 +1,54 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit:
+    name: unit and legacy tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[test]"
+      - run: PYTHONHASHSEED=0 pytest -q tests/unit tests/legacy
+
+  e2e:
+    name: end-to-end test with the real tools
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+      - name: main environment (envs/legacy.yml)
+        uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: envs/legacy.yml
+          cache-environment: true
+      - name: AUGUSTUS environment (envs/augustus.yml)
+        env:
+          CONDA_OVERRIDE_ARCHSPEC: x86_64_v3   # see docs/phase2_test_run/bug_log.md (P2-04)
+        run: |
+          micromamba create -y -f envs/augustus.yml
+          prefix="${MAMBA_ROOT_PREFIX}/envs/balsel-augustus"
+          echo "${prefix}/bin" >> "${GITHUB_PATH}"
+          echo "AUGUSTUS_CONFIG_PATH=${prefix}/config" >> "${GITHUB_ENV}"
+      - run: pip install -e .
+      - name: tool versions
+        run: |
+          minimap2 --version; samtools --version | head -1; bedtools --version
+          augustus --version 2>&1 | head -1 || true; clinker --version
+      - name: end-to-end test (must run, not skip)
+        run: |
+          set -o pipefail
+          PYTHONHASHSEED=0 pytest -v -rs tests/e2e | tee e2e.log
+          ! grep -q SKIPPED e2e.log

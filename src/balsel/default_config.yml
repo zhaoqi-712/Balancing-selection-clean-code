@@ -1,0 +1,93 @@
+# Default settings for balsel. A run config only needs the "required" keys; everything else is
+# taken from here. Values equal the hard-coded settings of the thesis code (legacy/run_analysis.py)
+# unless a comment says otherwise.
+
+# --- required ------------------------------------------------------------------------------------
+species: null              # e.g. aspergillus_fumigatus; also the name of the output folder
+augustus_species: null     # AUGUSTUS species name, e.g. aspergillus_fumigatus
+base_path: null            # outputs go to <base_path>/<species>/
+
+# --- reference genome: from NCBI or from local files ------------------------------------------------
+reference_source: ncbi     # "ncbi": download reference_genome; "local": use reference_fasta + reference_gff
+reference_genome: null     # ncbi: RefSeq (GCF_) accession with a GFF3 annotation, e.g. GCF_000002655.1;
+                           # local: optional short name used in file names (default local_reference)
+reference_fasta: null      # local: path to the reference genome FASTA, e.g. /data/ref/af293.fna
+reference_gff: null        # local: path to its GFF3 annotation; CDS features must carry
+                           # annotation.id_label_ref and annotation.protein_id_label
+
+# --- assemblies: from NCBI or from a local folder ---------------------------------------------------
+assembly_source: ncbi      # "ncbi": download the accessions of assembly_list; "local": use assembly_folder
+assembly_list: null        # ncbi: text file, one assembly accession per line;
+                           # default <base_path>/genome_accessions/<species>.txt
+assembly_folder: null      # local: folder with one FASTA file per assembly (.fna/.fa/.fasta/.fas, may be
+                           # .gz); the files get IDs LOC_000001.1, ... in name order, listed in
+                           # <base_path>/<species>/genome_accessions/local_assemblies.tsv
+seed: 42                   # random seed for the assembly draws (clinker / InterPro)
+
+annotation:
+  type_ref: mRNA           # 3rd GFF column used from the RefSeq annotation (the run stops if none is found)
+  type_augustus: transcript  # 3rd GFF column used from the AUGUSTUS annotation (the run stops if none is found)
+  id_label_ref: locus_tag  # must exist on the type_ref features, otherwise the run stops
+  protein_id_label: protein_id  # attribute of the reference CDS features that holds the protein ID
+  key_words: null          # optional list of words that must all occur in a kept GFF line
+
+# --- step 1: alignment ------------------------------------------------------------------------------
+alignment:
+  minimap2_preset: asm5
+  minimap2_threads: null   # null = minimap2 default (3)
+
+# --- step 2: depth and candidate genes -------------------------------------------------------------
+depth:
+  lower_fraction: 0.2      # intermediate depth window = [lower, upper] x number of assemblies
+  upper_fraction: 0.8
+  merge_distance: 2        # bedtools merge -d
+  min_region_length: 200   # keep merged regions longer than this (bp)
+
+candidates:
+  min_gene_length: 300     # candidate gene must be longer than this (bp)
+  min_overlap: 100         # bases of the gene inside intermediate-depth regions
+  merge_rank_distance: 2   # merge candidate genes whose rank differs by at most this
+
+# --- step 3: flanks and allele groups ---------------------------------------------------------------
+flanks:
+  upstream_genes: 5
+  downstream_genes: 5
+  min_depth_fraction: 0.2       # mean flank-gene depth must be >= this x N (thesis code: depth.lower_fraction)
+  depth_rule: either            # "either": one side must reach it (thesis code); "both": both sides must
+  min_alignment_fraction: 0.3   # assemblies with usable flanks on both sides >= this x N
+  min_group_fraction: 0.1       # each allele group >= this x N (thesis code: min_alignment_fraction / 3)
+  max_interval_difference_pct: 250
+  min_read_length_fraction: 0.9 # drop alignments with a deletion of more than 10% of the interval
+  group_by: region              # reference allele group: "region" = one alignment covers the whole candidate
+                                # region (thesis code); "coverage" = the assembly's alignments together cover
+                                # >= group_min_coverage of it (split alignments count)
+  group_min_coverage: 0.9       # used with group_by: coverage
+
+# --- step 4: sequences, clinker, InterPro -----------------------------------------------------------
+extraction:
+  extend: 5000                  # bp added on both sides of the outermost flank genes
+  assemblies_visualization: 7   # per allele group, for clinker plots
+  assemblies_interpro: 15       # per allele group in total, for InterPro
+
+clinker:
+  identity_visualization: 0.3
+  identity_data: 0.01
+
+interpro:
+  # enabled: false skips steps 9-11 (interpro_sequences: more assemblies + AUGUSTUS; clinker_data:
+  # pairwise clinker tables; interpro: idiomorph genes between conserved anchors, InterProScan, and
+  # results/interpro_annotation.xlsx). The run then ends after the clinker plots.
+  enabled: true
+  applications: [Pfam]
+  workers: 4                    # parallel InterProScan runs (each JVM up to ~15 GB)
+  high_threshold: 0.85
+  basic_threshold: 0.4
+  ratio_threshold: 0.6
+  max_reference_gene_tries: 4
+  extra_args: [--goterms]       # extra InterProScan options, e.g. [--goterms, -dp] (-dp: no online lookup);
+                                # "-f tsv -t p -i -appl -b" are set by balsel
+
+augustus:
+  parallel_reference_runs: true # run the GFF and GFF3 reference annotations at the same time
+  extra_args: []                # extra AUGUSTUS options for every run, e.g. [--genemodel=complete];
+                                # --species and --gff3 are set by balsel

@@ -1,0 +1,12 @@
+# AUGUSTUS for gene prediction on the reference and on extracted sequences.
+# Kept separate from envs/legacy.yml to avoid dependency conflicts; the launcher puts its
+# bin/ directory on PATH and sets AUGUSTUS_CONFIG_PATH.
+name: balsel-augustus
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - augustus
+  # Keep the micro-architecture metapackage at x86-64-v3 (AVX2) so the environment does not claim
+  # AVX-512. Needs CONDA_OVERRIDE_ARCHSPEC=x86_64_v3 on an AVX-512 host (set by setup_env.sh).
+  - _x86_64-microarch-level<=3
