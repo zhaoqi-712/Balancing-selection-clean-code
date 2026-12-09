@@ -120,7 +120,10 @@ resume fingerprint. `scripts/select_assemblies.py` can draft a list from NCBI me
 must not be given. The files get IDs `LOC_000001.1`, `LOC_000002.1`, ... in name order, because the
 pipeline reads the assembly from the first part of every contig name. These IDs appear in all result
 tables and plots; `<base_path>/<species>/genome_accessions/local_assemblies.tsv` lists which file each ID
-is. Adding or removing a file renumbers the files after it and reruns the pipeline from `download`.
+is. Adding or removing a file renumbers the files after it and reruns the pipeline from `download`. The
+renaming can change where minimap2 places reads with several equally good hits (MAPQ 0), so depth near the
+thresholds may differ slightly from a run on the same assemblies downloaded from NCBI
+([example](species_test/README.md#rerun-with-the-phase-6-version)).
 
 **N.** In both cases *N*, the number of assemblies, scales every depth and group threshold (section 8).
 Every assembly should be of the reference species: a misassigned or duplicated assembly shifts all

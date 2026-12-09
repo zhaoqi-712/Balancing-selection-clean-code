@@ -266,6 +266,7 @@ Measured on Pegasus with 8 CPUs (A. *fumigatus*, 29 Mb genome):
 |---|---:|---|---|
 | all 11 steps | 11 | 1 h 48 min | 25 GB (InterProScan) |
 | all 11 steps, *C. parasitica* | 21 | 2 h 40 min | 26 GB |
+| all 11 steps, *B. cinerea* (42 Mb) | 21 | 6 h 40 min | 28 GB |
 | all 11 steps | 50 | 2 h 56 min | 23 GB (2.4 GB up to `tables`) |
 | all 11 steps | 100 | 2 h 45 min | 25 GB (2.4 GB up to `tables`) |
 
