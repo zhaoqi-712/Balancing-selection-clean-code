@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 445" width="1000" height="445" font-family="Helvetica, Arial, sans-serif">
 <rect width="1000" height="445" fill="#ffffff"/>
-<path d="M190,52 v-6 H490 v6" fill="none" stroke="#57606a" stroke-width="1.2"/><text x="340.0" y="40" font-size="12" text-anchor="middle" fill="#57606a" font-weight="normal" >k upstream flank genes</text>
+<path d="M190,52 v-6 H490 v6" fill="none" stroke="#57606a" stroke-width="1.2"/><text x="340.0" y="40" font-size="12" text-anchor="middle" fill="#57606a" font-weight="normal" >k upstream flank genes (default 5)</text>
 <path d="M512,52 v-6 H662 v6" fill="none" stroke="#e07b39" stroke-width="1.2"/><text x="587.0" y="40" font-size="12" text-anchor="middle" fill="#e07b39" font-weight="normal" >candidate region</text>
-<path d="M684,52 v-6 H984 v6" fill="none" stroke="#57606a" stroke-width="1.2"/><text x="834.0" y="40" font-size="12" text-anchor="middle" fill="#57606a" font-weight="normal" >k downstream flank genes</text>
+<path d="M684,52 v-6 H984 v6" fill="none" stroke="#57606a" stroke-width="1.2"/><text x="834.0" y="40" font-size="12" text-anchor="middle" fill="#57606a" font-weight="normal" >k downstream flank genes (default 5)</text>
 <line x1="180" y1="70" x2="994" y2="70" stroke="#24292f" stroke-width="2"/>
 <polygon points="190,61 232,61 242,70 232,79 190,79" fill="#8c96a0"/>
 <polygon points="252,61 294,61 304,70 294,79 252,79" fill="#8c96a0"/>
@@ -50,6 +50,6 @@
 <line x1="185" y1="410.4" x2="190" y2="410.4" stroke="#57606a"/>
 <text x="181" y="414.4" font-size="11" text-anchor="end" fill="#57606a" font-weight="normal" >lo·N</text>
 <path d="M190,332 H504 V374 H670 V332 H984" fill="none" stroke="#24292f" stroke-width="2.5"/>
-<text x="980" y="364.6" font-size="12" text-anchor="end" fill="#e07b39" font-weight="normal" >intermediate depth: lo·N to hi·N</text>
+<text x="980" y="403" font-size="12" text-anchor="end" fill="#e07b39" font-weight="normal" >intermediate depth: set range lo·N to hi·N (default 0.2–0.8 N)</text>
 <text x="587.0" y="366" font-size="12" text-anchor="middle" fill="#24292f" font-weight="normal" >4 of 7 (N = 7 here)</text>
 </svg>
