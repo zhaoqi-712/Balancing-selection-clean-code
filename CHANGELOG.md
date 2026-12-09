@@ -26,7 +26,10 @@ pipeline's output compared with the version before; each of them was approved be
 - `flanks.group_by: coverage` with `flanks.group_min_coverage` (0.9): an assembly joins the reference allele
   group when its alignments together cover 90 % of the candidate region, so split alignments count. The
   default `region` keeps the thesis rule (one alignment over the whole region).
-- Local reference: `reference_fasta` and `reference_gff` (GFF3) instead of downloading `reference_genome`, and
+- Input switches `reference_source` and `assembly_source` (`ncbi` or `local`). `assembly_source: local` takes
+  every FASTA file in `assembly_folder` (IDs `LOC_000001.1`, ... with a table of file names) instead of
+  downloading `assembly_list`. Settings of the other source stop the run with a clear message.
+- Local reference (`reference_source: local`): `reference_fasta` and `reference_gff` (GFF3) instead of downloading `reference_genome`, and
   `annotation.protein_id_label` for annotations that do not use NCBI's `protein_id`. Existing runs keep
   their download step.
 - The run stops with a clear message when `annotation.type_ref` or `annotation.type_augustus` matches no
