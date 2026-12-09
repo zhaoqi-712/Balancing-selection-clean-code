@@ -14,9 +14,15 @@ log = get_logger("gff")
 GFF_COLUMNS = ["seq_ID", "source", "type", "start", "end", "score", "strand", "phase", "attributes"]
 
 
-def extract_annotations(gff_in: str, gff_out: str, feature_type: str, key_words=None) -> str:
+class AnnotationError(ValueError):
+    """An annotation setting matches nothing in the GFF file."""
+
+
+def extract_annotations(gff_in: str, gff_out: str, feature_type: str, key_words=None,
+                        setting: str = "feature type") -> str:
     """Write the lines of ``gff_in`` whose 3rd column is ``feature_type`` (and that contain every word
-    in ``key_words``, if given) to ``gff_out``."""
+    in ``key_words``, if given) to ``gff_out``. Raises AnnotationError when no line matches; ``setting``
+    names the configuration key in the message."""
     count = 0
     with open(gff_in) as infile, open(gff_out, "w") as outfile:
         for line in infile:
@@ -29,10 +35,36 @@ def extract_annotations(gff_in: str, gff_out: str, feature_type: str, key_words=
                 outfile.write(line)
                 count += 1
     log.info("Extracted %d %s entries to %s", count, feature_type, gff_out)
+    if count == 0:
+        types = ", ".join(sorted(count_gff_features(gff_in, log_counts=False)))
+        extra = f" containing all of {key_words} (annotation.key_words)" if key_words else ""
+        raise AnnotationError(f"{gff_in}: no '{feature_type}' features{extra}; check {setting}. "
+                              f"Feature types in the file: {types or 'none'}")
     return gff_out
 
 
-def count_gff_features(gff_file: str) -> dict:
+def require_attribute(gff_path: str, attribute: str, setting: str) -> int:
+    """Number of features in ``gff_path`` that carry ``attribute``. Raises AnnotationError when none
+    does (a typo in ``setting`` would otherwise give every gene the ID ".")."""
+    found = total = 0
+    with open(gff_path, encoding="utf-8-sig") as fh:
+        for line in fh:
+            if line.startswith("#") or not line.strip():
+                continue
+            columns = line.rstrip("\n").split("\t")
+            if len(columns) < 9:
+                continue
+            total += 1
+            keys = {a.split("=", 1)[0].strip() for a in columns[8].split(";") if "=" in a}
+            if attribute in keys:
+                found += 1
+    if found == 0:
+        raise AnnotationError(f"{gff_path}: none of the {total} features has a '{attribute}' attribute; "
+                              f"check {setting}")
+    return found
+
+
+def count_gff_features(gff_file: str, log_counts: bool = True) -> dict:
     counts: dict[str, int] = {}
     with open(gff_file, encoding="utf-8") as fh:
         for line in fh:
@@ -42,8 +74,9 @@ def count_gff_features(gff_file: str) -> dict:
             if len(columns) < 3:
                 continue
             counts[columns[2]] = counts.get(columns[2], 0) + 1
-    for feature, count in counts.items():
-        log.info("GFF feature %s: %d", feature, count)
+    if log_counts:
+        for feature, count in counts.items():
+            log.info("GFF feature %s: %d", feature, count)
     return counts
 
 
@@ -93,7 +126,7 @@ def read_gff(gff_path: str, id_label: str = "locus_tag", keep_type: str | None =
     return annotation_rank(dict(gff_dict))
 
 
-def read_gff_augustus(gff_path: str, id_label: str = "locus_tag", keep_type: str | None = None) -> dict:
+def read_gff_augustus(gff_path: str, keep_type: str | None = None) -> dict:
     """Read an AUGUSTUS GFF file. AUGUSTUS writes a single ID in the attribute column, which is used
     as "id"."""
     gff_dict = defaultdict(list)
@@ -126,8 +159,8 @@ def load_annotation_refseq(gff_path: str, id_label: str, feature_type: str):
     return annotation_sorted, annotation_by_id(annotation_sorted)
 
 
-def load_annotation_augustus(gff_path: str, id_label: str, feature_type: str):
-    annotation_sorted = read_gff_augustus(gff_path, id_label, feature_type)
+def load_annotation_augustus(gff_path: str, feature_type: str):
+    annotation_sorted = read_gff_augustus(gff_path, feature_type)
     return annotation_sorted, annotation_by_id(annotation_sorted)
 
 
