@@ -8,7 +8,7 @@ Line numbers refer to files in `extract_allele/Scripts/input_merged_region/` of 
 - **[thesis pN]** text on page N of the thesis; **[docs]** official documentation of an external tool, or a statement by its author (with link);
 - **[guess]** my inference, followed by how to verify it. Phase 2 checks these one by one on a real run.
 
-**Decision (Eric, checkpoint 1):** where the thesis and the code disagree, the code is authoritative. The values below are the code values. The 20–80% depth window is correct but must become configurable (phase 3).
+**Decision (Zhaoqi Leng, checkpoint 1):** where the thesis and the code disagree, the code is authoritative. The values below are the code values. The 20–80% depth window is correct but must become configurable (phase 3).
 
 ## 3.0 All thresholds at a glance
 
@@ -161,7 +161,7 @@ For each candidate region (`analyze_all_candidate_position()`, `:633`):
 8. `output_annotation_results()` (`:674`): idiomorph genes of each assembly → Pfam domains / IPR names / GO, counted by "region × allele type × domain combination" → `results/interpro_annotation.xlsx`.
 
 **Biological meaning**: [thesis p11] "To characterize functional differences among idiomorphs". This step answers "which genes does the divergent allele actually carry": it compares the domain content of the genes between anchors in the ref group and the diver group.
-**Differences from the thesis**: the thesis gives identity >80%, >80% of assemblies, homology minimum 30% and the PROSITE database; the code uses 0.85, 0.6, 0.4 and Pfam (see `07_paper_code_mapping.md` #27, #29, #31). Per Eric's decision, the code values are kept.
+**Differences from the thesis**: the thesis gives identity >80%, >80% of assemblies, homology minimum 30% and the PROSITE database; the code uses 0.85, 0.6, 0.4 and Pfam (see `07_paper_code_mapping.md` #27, #29, #31). Per Zhaoqi Leng's decision, the code values are kept.
 
 ## 3.9 External tools
 

@@ -25,7 +25,7 @@
 6. **Thesis Figure 11 uses wrong FDR/FPR formulas** (B26). The R plotting script reads the columns written by `a_validate_tool.py` directly. Sensitivity and FNR are fine; corrected FDR values are in `08`.
 7. **Expectation**: thesis p19 shows FDR >0.1 with 10–20 genomes, so the 10-genome run in phase 2 will differ clearly from the thesis's 65 A. fumigatus candidate genes.
 
-## Decisions at checkpoint 1 (Eric)
+## Decisions at checkpoint 1 (Zhaoqi Leng)
 
 | # | Decision |
 |---|---|

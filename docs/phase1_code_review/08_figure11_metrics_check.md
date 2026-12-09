@@ -112,4 +112,4 @@ df["FPR_corrected"] = df.FP / df.TN          # TN column = genes − true set
 print(df.groupby("Assembly_number")[["Sensitivity", "FDR", "FDR_corrected", "FPR", "FPR_corrected"]].mean())
 ```
 
-Input files: `Thesis_genetics/data/Genome/Test_pipeline/{species}_test_summary.csv` on Eric's computer (not in either repository).
+Input files: `Thesis_genetics/data/Genome/Test_pipeline/{species}_test_summary.csv` on Zhaoqi Leng's computer (not in either repository).
