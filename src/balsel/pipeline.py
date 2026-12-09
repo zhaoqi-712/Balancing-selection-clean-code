@@ -86,12 +86,14 @@ class Step:
 # --- step functions -------------------------------------------------------------------------------------
 
 def step_download(ctx: Context) -> None:
-    p = ctx.paths
-    failed = download.download_genomes(ctx.cfg["assembly_list"], p.assembly_dir)
-    if failed:
-        raise RuntimeError(f"download failed for: {', '.join(failed)}")
-    cfg = ctx.cfg
-    if cfg["reference_fasta"]:
+    p, cfg = ctx.paths, ctx.cfg
+    if cfg["assembly_source"] == "local":
+        download.copy_local_assemblies(cfg["assembly_folder"], p.assembly_dir)
+    else:
+        failed = download.download_genomes(cfg["assembly_list"], p.assembly_dir)
+        if failed:
+            raise RuntimeError(f"download failed for: {', '.join(failed)}")
+    if cfg["reference_source"] == "local":
         download.copy_reference(cfg["reference_genome"], cfg["reference_fasta"], cfg["reference_gff"], p.ref_dir)
     else:
         download.download_reference(cfg["reference_genome"], p.ref_dir)
@@ -206,9 +208,10 @@ def _interpro_on(cfg: dict) -> bool:
 
 
 STEPS: list[Step] = [
-    Step("download", "download assemblies and reference from NCBI", step_download,
+    Step("download", "download assemblies and reference from NCBI, or copy local files", step_download,
          lambda p: [p.ref_assembly, p.gff_refseq, p.assembly_dir],
-         ["species", "reference_genome", "assembly_list", "reference_fasta", "reference_gff"]),
+         ["species", "reference_genome", "assembly_list", "reference_fasta", "reference_gff",
+          "reference_source", "assembly_source", "assembly_folder"]),
     Step("align", "minimap2 alignment of all assemblies to the reference", step_align,
          lambda p: [p.bam, f"{p.bam}.bai"], ["alignment.minimap2_preset"]),
     Step("annotate_reference", "AUGUSTUS on the reference, filtered annotations", step_annotate_reference,
@@ -273,6 +276,15 @@ def step_fingerprint(step: Step, cfg: dict, legacy: bool = False) -> str:
             path = data.pop(key)
             if path:
                 data[f"{key}_md5"] = _md5(path)
+    for key in ("reference_source", "assembly_source"):
+        # the default "ncbi" is left out, so runs made before these settings existed keep their fingerprint
+        if key in data and data[key] == "ncbi":
+            del data[key]
+    if "assembly_folder" in data:
+        folder = data.pop("assembly_folder")
+        if folder:
+            data["assembly_folder_files"] = [(os.path.basename(f), os.path.getsize(f))
+                                             for f in download.local_fasta_files(folder)]
     if isinstance(data.get("interpro"), dict):
         data["interpro"] = {k: v for k, v in data["interpro"].items() if k != "workers"}
     if "assembly_list" in data:
@@ -316,6 +328,12 @@ def _safe_remove(path: str, main: str) -> None:
 def run_pipeline(cfg: dict, from_step: str | None = None, to_step: str | None = None, force: bool = False,
                  dry_run: bool = False) -> list[tuple[str, str]]:
     """Run the steps in order. Returns [(step, "ran" | "skipped" | reason)]."""
+    if cfg["assembly_source"] == "local":
+        pairs = download.write_local_assembly_list(
+            cfg["assembly_folder"], cfg["assembly_list"],
+            os.path.join(os.path.dirname(cfg["assembly_list"]), "local_assemblies.tsv"))
+        log.info("Local assemblies: %d FASTA files in %s, IDs %s to %s (table: local_assemblies.tsv)",
+                 len(pairs), cfg["assembly_folder"], pairs[0][0], pairs[-1][0])
     ctx = Context(cfg)
     p = ctx.paths
     os.makedirs(p.state_dir, exist_ok=True)

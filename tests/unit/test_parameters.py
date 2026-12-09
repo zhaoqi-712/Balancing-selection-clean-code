@@ -166,13 +166,24 @@ def local_files(tmp_path, gff_text=LOCAL_GFF):
 
 def test_local_reference_config(tmp_path):
     fasta, gff_file = local_files(tmp_path)
-    cfg = load_config(write(tmp_path, {**REQ, "reference_fasta": str(fasta), "reference_gff": str(gff_file)}))
+    local = {"reference_source": "local", "reference_fasta": str(fasta), "reference_gff": str(gff_file)}
+    cfg = load_config(write(tmp_path, {**REQ, **local}))
     assert cfg["reference_fasta"] == str(fasta) and cfg["reference_gff"] == str(gff_file)
+    assert cfg["reference_genome"] == REQ["reference_genome"]          # a given name is kept
+    no_name = {k: v for k, v in REQ.items() if k != "reference_genome"}
+    assert load_config(write(tmp_path, {**no_name, **local}))["reference_genome"] == "local_reference"
     assert load_config(write(tmp_path, REQ))["reference_fasta"] is None
-    with pytest.raises(ConfigError, match="together"):
-        load_config(write(tmp_path, {**REQ, "reference_fasta": str(fasta)}))
+    # local files without reference_source: local, and a local source without both files
+    with pytest.raises(ConfigError, match="set reference_source: local"):
+        load_config(write(tmp_path, {**REQ, "reference_fasta": str(fasta), "reference_gff": str(gff_file)}))
+    with pytest.raises(ConfigError, match="needs reference_fasta and reference_gff"):
+        load_config(write(tmp_path, {**REQ, "reference_source": "local", "reference_fasta": str(fasta)}))
+    with pytest.raises(ConfigError, match="needs reference_genome"):
+        load_config(write(tmp_path, no_name))
     with pytest.raises(ConfigError, match="not found"):
-        load_config(write(tmp_path, {**REQ, "reference_fasta": str(fasta), "reference_gff": "/nope.gff3"}))
+        load_config(write(tmp_path, {**REQ, **local, "reference_gff": "/nope.gff3"}))
+    with pytest.raises(ConfigError, match="'ncbi'"):
+        load_config(write(tmp_path, {**REQ, "reference_source": "file"}))
 
 
 def test_copy_reference_uses_download_names(tmp_path):
@@ -200,7 +211,8 @@ def test_download_fingerprint_unchanged_without_local_files(tmp_path):
     assert pipeline.step_fingerprint(step, cfg, legacy=True) == pipeline.step_fingerprint(old, cfg, legacy=True)
 
     fasta, gff_file = local_files(tmp_path)
-    cfg_local = load_config(write(tmp_path, {**REQ, "assembly_list": str(acc), "reference_fasta": str(fasta),
+    cfg_local = load_config(write(tmp_path, {**REQ, "assembly_list": str(acc), "reference_source": "local",
+                                             "reference_fasta": str(fasta),
                                              "reference_gff": str(gff_file)}))
     moved = tmp_path / "moved"
     moved.mkdir()
@@ -358,3 +370,81 @@ def test_resume_accepts_fingerprint_of_earlier_versions(tmp_path):
         with open(state, "w") as fh:
             json.dump({"step": step.name, "fingerprint": fingerprint}, fh)
         assert pipeline.step_is_current(step, ctx)[0] is expected
+
+
+# --- local assemblies (assembly_source: local) -------------------------------------------------------
+
+def local_assembly_folder(tmp_path):
+    import gzip
+    folder = tmp_path / "my_assemblies"
+    folder.mkdir()
+    (folder / "strain_B.fasta").write_text(">contig1 strain B\nACGTACGT\n>contig2\nGGGG\n")
+    with gzip.open(folder / "strain_A.fna.gz", "wt") as fh:
+        fh.write(">scaffold_1\nTTTTAAAA\n")
+    (folder / "notes.txt").write_text("not a genome\n")
+    return folder
+
+
+def test_local_assembly_config(tmp_path):
+    folder = local_assembly_folder(tmp_path)
+    cfg = load_config(write(tmp_path, {**REQ, "assembly_source": "local", "assembly_folder": str(folder)}))
+    assert cfg["assembly_folder"] == str(folder)
+    assert cfg["assembly_list"] == "/tmp/x/sp/genome_accessions/local_assemblies.txt"
+    with pytest.raises(ConfigError, match="needs assembly_folder"):
+        load_config(write(tmp_path, {**REQ, "assembly_source": "local"}))
+    with pytest.raises(ConfigError, match="remove assembly_list"):
+        load_config(write(tmp_path, {**REQ, "assembly_source": "local", "assembly_folder": str(folder),
+                                     "assembly_list": "acc.txt"}))
+    with pytest.raises(ConfigError, match="set assembly_source: local"):
+        load_config(write(tmp_path, {**REQ, "assembly_folder": str(folder)}))
+    with pytest.raises(ConfigError, match="folder not found"):
+        load_config(write(tmp_path, {**REQ, "assembly_source": "local", "assembly_folder": "/nope"}))
+
+
+def test_local_assemblies_get_ids_and_download_names(tmp_path):
+    from balsel import download
+    folder = local_assembly_folder(tmp_path)
+    list_path, table = tmp_path / "out" / "local.txt", tmp_path / "out" / "local.tsv"
+    pairs = download.write_local_assembly_list(str(folder), str(list_path), str(table))
+    # sorted by file name; non-FASTA files ignored
+    assert [(a, os.path.basename(f)) for a, f in pairs] == [("LOC_000001.1", "strain_A.fna.gz"),
+                                                            ("LOC_000002.1", "strain_B.fasta")]
+    assert list_path.read_text() == "LOC_000001.1\nLOC_000002.1\n"
+    assert table.read_text().splitlines()[1] == "LOC_000001.1\tstrain_A.fna.gz"
+    out = tmp_path / "genome_assemblies"
+    download.copy_local_assemblies(str(folder), str(out))
+    # .gz is unpacked; headers get the "<ID>_" prefix, so the BAM read names parse to the ID
+    assert (out / "LOC_000001.1_genomic.fna").read_text() == ">LOC_000001.1_scaffold_1\nTTTTAAAA\n"
+    b = (out / "LOC_000002.1_genomic.fna").read_text()
+    assert b.startswith(">LOC_000002.1_contig1 strain B\n") and ">LOC_000002.1_contig2\n" in b
+    name = ">LOC_000002.1_contig1".lstrip(">").split("_")
+    assert f"{name[0]}_{name[1]}" == "LOC_000002.1"
+    assert download.assembly_files(str(list_path), str(out)) == [str(out / "LOC_000001.1_genomic.fna"),
+                                                                str(out / "LOC_000002.1_genomic.fna")]
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(RuntimeError, match="no FASTA files"):
+        download.write_local_assembly_list(str(empty), str(list_path), str(table))
+
+
+def test_download_step_with_local_reference_and_assemblies(tmp_path):
+    """The whole download step without network: both inputs local; a second run skips it."""
+    from balsel import pipeline
+    folder = local_assembly_folder(tmp_path)
+    fasta, gff_file = local_files(tmp_path)
+    no_name = {k: v for k, v in REQ.items() if k != "reference_genome"}
+    cfg = load_config(write(tmp_path, {**no_name, "base_path": str(tmp_path / "runs"),
+                                       "reference_source": "local", "reference_fasta": str(fasta),
+                                       "reference_gff": str(gff_file),
+                                       "assembly_source": "local", "assembly_folder": str(folder)}))
+    report = dict(pipeline.run_pipeline(cfg, to_step="download"))
+    assert report["download"] == "ran"
+    main = tmp_path / "runs" / "sp"
+    assert (main / "reference_genome" / "local_reference_genomic.fna").read_text() == FASTA
+    assert sorted(os.listdir(main / "genome_assemblies")) == ["LOC_000001.1_genomic.fna",
+                                                              "LOC_000002.1_genomic.fna"]
+    assert pipeline.Context(cfg).genome_num == 2
+    assert dict(pipeline.run_pipeline(cfg, to_step="download"))["download"] == "skipped"
+    # a new file in the folder is a change of input
+    (folder / "strain_C.fa").write_text(">c\nAAAA\n")
+    assert dict(pipeline.run_pipeline(cfg, to_step="download", dry_run=True))["download"] != "skipped"

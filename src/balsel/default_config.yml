@@ -4,17 +4,24 @@
 
 # --- required ------------------------------------------------------------------------------------
 species: null              # e.g. aspergillus_fumigatus; also the name of the output folder
-reference_genome: null     # RefSeq (GCF_) accession with a GFF annotation, e.g. GCF_000002655.1, which is
-                           # downloaded; with reference_fasta and reference_gff, a short name for the reference
 augustus_species: null     # AUGUSTUS species name, e.g. aspergillus_fumigatus
 base_path: null            # outputs go to <base_path>/<species>/
 
-# --- inputs ----------------------------------------------------------------------------------------
-reference_fasta: null      # local reference genome FASTA; give it together with reference_gff, and nothing
-reference_gff: null        # is downloaded for the reference. reference_gff must be GFF3 with CDS features
-                           # that carry annotation.id_label_ref and annotation.protein_id_label
-assembly_list: null        # text file, one assembly accession per line;
+# --- reference genome: from NCBI or from local files ------------------------------------------------
+reference_source: ncbi     # "ncbi": download reference_genome; "local": use reference_fasta + reference_gff
+reference_genome: null     # ncbi: RefSeq (GCF_) accession with a GFF3 annotation, e.g. GCF_000002655.1;
+                           # local: optional short name used in file names (default local_reference)
+reference_fasta: null      # local: path to the reference genome FASTA, e.g. /data/ref/af293.fna
+reference_gff: null        # local: path to its GFF3 annotation; CDS features must carry
+                           # annotation.id_label_ref and annotation.protein_id_label
+
+# --- assemblies: from NCBI or from a local folder ---------------------------------------------------
+assembly_source: ncbi      # "ncbi": download the accessions of assembly_list; "local": use assembly_folder
+assembly_list: null        # ncbi: text file, one assembly accession per line;
                            # default <base_path>/genome_accessions/<species>.txt
+assembly_folder: null      # local: folder with one FASTA file per assembly (.fna/.fa/.fasta/.fas, may be
+                           # .gz); the files get IDs LOC_000001.1, ... in name order, listed in
+                           # <base_path>/<species>/genome_accessions/local_assemblies.tsv
 seed: 42                   # random seed for the assembly draws (clinker / InterPro)
 
 annotation:

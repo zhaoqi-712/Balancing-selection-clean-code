@@ -5,6 +5,7 @@ Ported from legacy ``prepare_alignment.py``.
 from __future__ import annotations
 
 import glob
+import gzip
 import os
 import shlex
 import shutil
@@ -152,6 +153,64 @@ def copy_reference(reference: str, fasta_in: str, gff_in: str, ref_dir: str) -> 
     shutil.copyfile(gff_in, gff)
     log.info("Local reference copied: %s, %s", fasta, gff)
     return fasta, gff
+
+
+# --- local assemblies -------------------------------------------------------------------------------
+
+LOCAL_FASTA_EXTENSIONS = (".fna", ".fa", ".fasta", ".fas")
+LOCAL_ID_PREFIX = "LOC"
+
+
+def local_fasta_files(folder: str) -> list[str]:
+    """FASTA files in ``folder`` (plain or .gz), sorted by name; each file is one assembly."""
+    files = []
+    for name in sorted(os.listdir(folder)):
+        base = name[:-3] if name.endswith(".gz") else name
+        if base.endswith(LOCAL_FASTA_EXTENSIONS) and os.path.isfile(os.path.join(folder, name)):
+            files.append(os.path.join(folder, name))
+    return files
+
+
+def local_assembly_ids(n: int) -> list[str]:
+    """IDs for local assemblies, shaped like NCBI accessions (``LOC_000001.1``) so that the rest of the
+    pipeline, which takes the assembly from the first two "_"-separated fields of a contig name, works
+    unchanged, and no ID is the prefix of another."""
+    return [f"{LOCAL_ID_PREFIX}_{i:06d}.1" for i in range(1, n + 1)]
+
+
+def write_local_assembly_list(folder: str, list_path: str, table_path: str) -> list[tuple[str, str]]:
+    """Number the FASTA files of ``folder``; write the IDs to ``list_path`` (the assembly list of the run)
+    and ``ID<TAB>file`` to ``table_path``. Returns [(ID, file path)]."""
+    files = local_fasta_files(folder)
+    if not files:
+        raise RuntimeError(f"assembly_folder {folder} has no FASTA files ({', '.join(LOCAL_FASTA_EXTENSIONS)}, "
+                           "optionally .gz)")
+    pairs = list(zip(local_assembly_ids(len(files)), files))
+    os.makedirs(os.path.dirname(list_path), exist_ok=True)
+    text = "".join(f"{acc}\n" for acc, _ in pairs)
+    if not os.path.exists(list_path) or open(list_path).read() != text:
+        with open(list_path, "w") as fh:
+            fh.write(text)
+    with open(table_path, "w") as fh:
+        fh.write("assembly_id\tfile\n")
+        fh.writelines(f"{acc}\t{os.path.basename(path)}\n" for acc, path in pairs)
+    return pairs
+
+
+def copy_local_assemblies(folder: str, assembly_dir: str) -> list[str]:
+    """Copy the FASTA files of ``folder`` to ``<assembly_dir>/<ID>_genomic.fna`` (unzipping .gz) and prefix
+    their headers as for a download. Returns the IDs."""
+    os.makedirs(assembly_dir, exist_ok=True)
+    files = local_fasta_files(folder)
+    ids = local_assembly_ids(len(files))
+    for acc, path in zip(ids, files):
+        target = os.path.join(assembly_dir, f"{acc}_genomic.fna")
+        opener = gzip.open if path.endswith(".gz") else open
+        with opener(path, "rb") as src, open(target, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+        prefix_fasta_headers(target)
+        log.info("Local assembly %s = %s", acc, os.path.basename(path))
+    return ids
 
 
 def assembly_files(assembly_list: str, assembly_dir: str) -> list[str]:
