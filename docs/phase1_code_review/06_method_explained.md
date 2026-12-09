@@ -31,7 +31,7 @@ At this point we have loci that "look right".
 
 ## Validation: both sides must "clamp" the locus
 
-7. **Check the depth of the 5 genes on each side.** Regions with very low flank depth (<20%) are complex and hard to interpret, and are excluded [thesis p10-11]. (The code only excludes when both sides are low; the thesis wording can be read two ways, see `07` #12. Per Eric's decision, the code behaviour is kept.)
+7. **Check the depth of the 5 genes on each side.** Regions with very low flank depth (<20%) are complex and hard to interpret, and are excluded [thesis p10-11]. (The code only excludes when both sides are low; the thesis wording can be read two ways, see `07` #12. Per Zhaoqi Leng's decision, the code behaviour is kept.)
 8. **Split strains into two groups** [code]: strains that align across the whole candidate region are the **reference type**; all others are the **divergent type**.
 9. **Find anchors for each strain** [thesis p11, Fig 2A]: among the 5 upstream genes, take the one **farthest from the candidate region** that this strain aligns to; the same downstream. The alignment's CIGAR converts the anchor to coordinates in this strain's genome. The code also requires both anchors on the same contig, and the anchor-to-anchor distance to differ from the reference by <250% [code; not in the thesis].
 10. **Count check**: regions where fewer than 30% of strains have anchors on both sides are excluded [thesis p11]; the code also requires each group to have ≥10% of N [code].

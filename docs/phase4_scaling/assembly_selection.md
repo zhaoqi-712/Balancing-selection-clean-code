@@ -27,13 +27,13 @@ Same ranking as phase 2 (assembly level, then contig N50). Rejected by the scrip
 (3), reference strain (1), duplicate strain (1). NCBI gives no CheckM or ANI fields for any record, so those filters
 did nothing.
 
-**Near-clones removed (Eric, 2026-12-08)**, 5 more accessions excluded, gaps refilled by rank:
+**Near-clones removed (Zhaoqi Leng, 2026-12-08)**, 5 more accessions excluded, gaps refilled by rank:
 
 - A1160 (GCA_024220425.1) and A1163 (GCA_000150145.1) are derived from CEA10 (kept).
 - CAPA A, C, D (GCA_015572005.1, GCA_015572025.1, GCA_015571995.1) are serial isolates from the same patient as
   CAPA B (kept).
 
-No cap per BioProject (Eric's choice). In the n100 list PRJNA833221 has 40 assemblies, PRJNA1482980 18 and
+No cap per BioProject (Zhaoqi Leng's choice). In the n100 list PRJNA833221 has 40 assemblies, PRJNA1482980 18 and
 PRJNA787571 11, so population structure is checked after the `tables` step before the later steps run.
 
 Beyond rank 99 only about 25 Scaffold-level assemblies (contig N50 ≤ 216 kb) and 284 Contig-level assemblies are left,

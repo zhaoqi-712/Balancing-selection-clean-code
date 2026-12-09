@@ -111,7 +111,7 @@ Recorded for later decisions; nothing in the code depends on them yet.
   quality, and supplementary alignments count too (the thesis code has a commented-out filter at
   `analyze_position.py:54`). Alignments of paralogs, transposons or other repeats with MAPQ near 0 can raise
   the depth of a reference gene or create intermediate depth in gene families. A `depth.min_mapq` setting
-  (default 0, the current behaviour) was discussed on 2026-12-09 and postponed by Eric.
+  (default 0, the current behaviour) was discussed on 2026-12-09 and postponed by Zhaoqi Leng.
 
 ## 7. Changes from the thesis code
 

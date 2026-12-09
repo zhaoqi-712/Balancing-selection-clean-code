@@ -11,7 +11,7 @@ Legend: ✅ matches ⚠️ partly differs ❌ differs ➕ in the code but not in
 
 | # | Thesis text (page) | Code | Verdict |
 |---|---|---|---|
-| 1 | "implemented in Python (v3.13.7) and R (v4.4.1)" (p9) | The f-string syntax at `merge_region.py:207` needs Python ≥3.12, consistent with 3.13.7. The R code (plots) is **not in the original repository**; it was found in Eric's local data folder | ✅ / ➖ R scripts kept outside the repository |
+| 1 | "implemented in Python (v3.13.7) and R (v4.4.1)" (p9) | The f-string syntax at `merge_region.py:207` needs Python ≥3.12, consistent with 3.13.7. The R code (plots) is **not in the original repository**; it was found in Zhaoqi Leng's local data folder | ✅ / ➖ R scripts kept outside the repository |
 | 2 | Reference genome downloaded from NCBI, annotation re-predicted with AUGUSTUS (p9) | `download_reference_genome()` `prepare_alignment.py:120`; `prepare_augustus_reference()` `:304` | ✅ |
 | 3 | Other assemblies downloaded from NCBI, quality from contig level to chromosome level (p9) | `download_genomes()` `:14`; assembly level is not checked | ✅ |
 | 4 | minimap2 `-ax asm5`, "allows 5% sequence divergence" (p9) | `prepare_alignment.py:270`: `-ax asm5 --secondary=no` | ✅ ➕ `--secondary=no` not mentioned |
@@ -51,7 +51,7 @@ Legend: ✅ matches ⚠️ partly differs ❌ differs ➕ in the code but not in
 |---|---|---|
 | gffread extracts all reference proteins and eggNOG-mapper annotates GO terms, as the background | `go_annotation.py:99,117`: `gffread -y`, `emapper.py --cpu 8 --go_evidence all`; `find_background_genes()` `:193` | ✅ (standalone script, not part of `run_analysis.py`) |
 | The test set is the reference idiomorph of the candidate genes | `go_analysis/all_candidate_genes.txt` (`make_outputs.py:85-88`) = RefSeq locus_tags overlapping candidate regions | ✅ |
-| GO enrichment tests and plots in R | **No R code in the original repository**; GO scripts were found in Eric's local folder `Genome/Analysis/go_analysis/` | ➖ in the repository |
+| GO enrichment tests and plots in R | **No R code in the original repository**; GO scripts were found in Zhaoqi Leng's local folder `Genome/Analysis/go_analysis/` | ➖ in the repository |
 
 ## 7.3 Performance evaluation (thesis 2.2, p13; results 3.2, p19-20)
 
@@ -68,7 +68,7 @@ Legend: ✅ matches ⚠️ partly differs ❌ differs ➕ in the code but not in
 
 | Your recollection | Code | Thesis | Conclusion |
 |---|---|---|---|
-| Relative depth about 30–60% | 20–80% (`run_analysis.py:112-113`) | 20–80% (p10, Fig 1C) | Recollection was off; **20–80%** confirmed by Eric (D2). The **30%** may come from another threshold, "at least 30% of assemblies have both upstream and downstream reference genes" (p11, `run_analysis.py:117`) [guess] |
+| Relative depth about 30–60% | 20–80% (`run_analysis.py:112-113`) | 20–80% (p10, Fig 1C) | Recollection was off; **20–80%** confirmed by Zhaoqi Leng (D2). The **30%** may come from another threshold, "at least 30% of assemblies have both upstream and downstream reference genes" (p11, `run_analysis.py:117`) [guess] |
 | Conserved genes on both sides are used as anchors | There are two kinds of anchors: (a) the "farthest aligned flanking gene" from the BAM alignment, used to extract sequences; (b) the "nearest conserved gene" from clinker protein similarity, used to delimit the idiomorph for InterPro | Same as the code, at p11 and p11-12 | ✅ |
 | Manual screening at the end | The code writes clinker HTML files and an InterPro summary table, with no automatic scoring | "These results were manually checked" (p14) | ✅ |
 

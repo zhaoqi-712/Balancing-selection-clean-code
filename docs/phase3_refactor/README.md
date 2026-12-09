@@ -5,7 +5,7 @@ Status: **in progress**. Code on branch `phase3-refactor`.
 ## Goal
 
 Turn the thesis code (`legacy/input_merged_region/`) into an installable package with a YAML configuration,
-logging, resume and tests, **without changing results**, then add the fixes Eric approved for this phase
+logging, resume and tests, **without changing results**, then add the fixes Zhaoqi Leng approved for this phase
 (P2-R4, B24).
 
 Plan, in this order:
@@ -95,7 +95,7 @@ interval difference < 250%, 7 + 15 assemblies, extend 5 kb, clinker identity 0.3
 | Failures stop the run (download, missing reference files) | the thesis code printed a warning and went on |
 | `print` → logging; every dropped candidate region is logged with its reason | traceability |
 
-## Fixes in this phase (approved by Eric, 2026-12-07)
+## Fixes in this phase (approved by Zhaoqi Leng, 2026-12-07)
 
 | Issue | Change | Effect |
 |---|---|---|
@@ -169,7 +169,7 @@ All differences are in the InterPro stage and have known causes:
    diver_allele (4 vs 3), because the legacy code groups rows by the string
    of the domain list, so the same domains in another order form a separate
    row. Other differences are the order of assembly and gene lists. Open
-   question for Eric; not changed.
+   question for Zhaoqi Leng; not changed.
 
 ### Run 2: with the B24 and P2-R4 fixes (job 139007704, commit f7eba8d)
 
@@ -271,7 +271,7 @@ the test suite passed on Pegasus (job 139020556, 100 tests). Then
    input). Domain lists were grouped as strings in the order they appear, so
    the same domains in a different order gave a separate row (g8092.t1
    diver_allele: 4 rows vs 3), and the assembly list order varied. Fixed
-   (P3-Q1, approved by Eric): domains are ordered by position on the protein,
+   (P3-Q1, approved by Zhaoqi Leng): domains are ordered by position on the protein,
    assemblies are sorted before grouping.
 2. clinker comparison direction (checked, no change proposed). About half of
    the pairwise comparisons now run in the other direction than in the thesis

@@ -1,4 +1,4 @@
-"""Settings opened in phase 5 (Eric's parameter review, 2026-12-09): their defaults reproduce the thesis
+"""Settings opened in phase 5 (Zhaoqi Leng's parameter review, 2026-12-09): their defaults reproduce the thesis
 code, other values change only what they should, and bad annotation settings stop the run early."""
 import pytest
 import yaml
@@ -148,7 +148,7 @@ def test_interproscan_default_command_unchanged(tmp_path, monkeypatch):
     assert calls[1][7:9] == ["--goterms", "-dp"]
 
 
-# --- local reference genome and annotation (Eric, 2026-12-09) -----------------------------------------
+# --- local reference genome and annotation (Zhaoqi Leng, 2026-12-09) -----------------------------------------
 
 FASTA = ">NC_1.1 chromosome 1\nACGTACGTAC\n>NC_2.1\nACGT\n"
 LOCAL_GFF = ("##gff-version 3\n"
@@ -231,7 +231,7 @@ def test_id_table_ncbi_parent_unchanged(tmp_path):
     assert out.read_text().splitlines()[1] == "XP_1.1,AFUA_1G00100,XM_1.1"
 
 
-# --- reference group by coverage (Eric, 2026-12-09) ---------------------------------------------------
+# --- reference group by coverage (Zhaoqi Leng, 2026-12-09) ---------------------------------------------------
 
 def write_bam(path, reads):
     """reads: (query name, 0-based reference start, length) on "chr1" (10 kb), as simple matches."""

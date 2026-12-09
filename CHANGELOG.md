@@ -16,7 +16,7 @@ pipeline's output compared with the version before; each of them was approved be
 - Phase 4: configurations and assembly lists for 50 and 100 *A. fumigatus* genomes (near-clones removed),
   and for the other-species test (*N. crassa*, *B. cinerea*, *C. parasitica*).
 
-- New settings, reviewed by Eric (2026-12-09); their defaults give the thesis results:
+- New settings, reviewed by Zhaoqi Leng (2026-12-09); their defaults give the thesis results:
   `flanks.min_depth_fraction` and `flanks.depth_rule` (flank depth cutoff and whether one or both sides must
   reach it; before, the cutoff was `depth.lower_fraction`), `flanks.min_group_fraction` (before,
   `min_alignment_fraction` / 3), `augustus.extra_args` and `interpro.extra_args`.

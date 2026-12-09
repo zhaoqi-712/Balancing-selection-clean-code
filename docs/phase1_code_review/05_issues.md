@@ -3,7 +3,7 @@
 Severity: 🔴 may change results / crash the pipeline; 🟠 wrong in edge cases or hurts reproducibility; 🟡 code quality, performance, readability.
 Evidence tags as in `03_pipeline_logic.md`: **[verified]** ran with a minimal example; **[code]** read from the code, logic is certain but not run; **[docs]** external tool documentation; **[thesis pN]**; **[guess]** my inference, with how to verify it. Phase 2 checks them one by one on a real run.
 
-**Decisions from Eric (checkpoint 1)**, referenced below:
+**Decisions from Zhaoqi Leng (checkpoint 1)**, referenced below:
 - D1: where the thesis and the code differ, the code is authoritative.
 - D2: the depth window is 20–80%, and it must become configurable.
 - D3: fix the random seed.
@@ -35,7 +35,7 @@ Other fixed structure: `{base_path}/genome_accessions/{species}.txt`, every inte
 | B3 | 🟠 [code] | `depth_calculation.py:143` | A BED interval's length is `end - start`, but the code uses `end - start - 1` and then `> 200` | Effectively requires ≥ 202 bp, 1 bp off from ">200". The thesis text gives no length threshold (Fig 1C only mentions exclusion by length). A fix changes borderline results and needs your approval |
 | B4 | 🟠 [code] | `depth_calculation.py:101` vs `merge_region.py:70` | Base level uses `lower ≤ d ≤ upper` (closed); gene level uses `lower < mean < upper` (open) | When N makes the bounds integers (e.g. N=10 → 2 and 8), genes whose mean depth is exactly 2.0 or 8.0 are dropped. Inconsistent logic |
 | B5 | 🟠 [code] | `analyze_position.py:321-322` | Mean flank depth is `sum / up_num` instead of dividing by the actual number of genes | Near chromosome ends, with fewer than 5 flanking genes, the mean is underestimated and the region is more likely to be filtered out |
-| B6 | 🔴 [code] | `make_outputs.py:282` | Only `reference_genome` (the GCF accession) is excluded. If the list contains the GenBank version of the reference, `GCA_000002655.1`, it is counted in N, adds to depth, and is extracted as a ref-group member | Affects depth thresholds and group counts. [guess] If included, it always falls in the ref group, like an extra sample that "always aligns". **Eric confirmed the old list included it (D5)**, so the thesis results include this effect |
+| B6 | 🔴 [code] | `make_outputs.py:282` | Only `reference_genome` (the GCF accession) is excluded. If the list contains the GenBank version of the reference, `GCA_000002655.1`, it is counted in N, adds to depth, and is extracted as a ref-group member | Affects depth thresholds and group counts. [guess] If included, it always falls in the ref group, like an extra sample that "always aligns". **Zhaoqi Leng confirmed the old list included it (D5)**, so the thesis results include this effect |
 | B7 | 🟠 [code + docs] | `prepare_alignment.py:270`, `analyze_position.py:54-55` | `--secondary=no` drops secondary alignments, but supplementary ones remain; the code in `extract_align_seq()` that filtered secondary/supplementary is commented out | [docs] genomecov counts supplementary alignments ([Biostars 220499](https://www.biostars.org/p/220499)). Repeated pieces of one assembly can push depth above 1, and the same assembly can appear twice in one interval. [guess] Small effect; how to verify: see 03 §3.1 |
 | B8 | 🟠 [code] | `prepare_alignment.py:66-67`, `calculate_genome_number()` | A failed download only prints an error and continues, but N is still the number of lines in the list | Thresholds use N while fewer assemblies were aligned → the whole depth distribution shifts down and results change silently |
 | B9 | 🟠 [code] | `make_outputs.py:192-200` | When an assembly is not found it prints a warning and then does `matches[0]` → `IndexError` | Crash |
@@ -124,7 +124,7 @@ The full item-by-item comparison is in [`07_paper_code_mapping.md`](07_paper_cod
 | F8 | TN definition in the performance evaluation | Genes in neither set (p13) | `gene_num - num_BS_genes` (B26) | [thesis + code + R script] |
 | F9 | Sub-sampling sizes | 10…200, 300 (p13) | Also 250 (`a_validate_tool.py:500`) | [thesis + code] |
 | F10 | Filters in the code that the thesis does not mention | — | Gene length >300; region length >200; aligned length ≥90%; anchors on one contig; distance difference <250%; each group ≥0.1N; at most 4 anchor attempts; ≤15 assemblies per group for InterPro | [code] |
-| F11 | Your recollection | 30–60% depth | Thesis and code both use 20–80%; Eric confirmed 20–80% (D2) | [thesis p10 + code] |
+| F11 | Your recollection | 30–60% depth | Thesis and code both use 20–80%; Zhaoqi Leng confirmed 20–80% (D2) | [thesis p10 + code] |
 
 ## G. Questions for you, with the answers so far
 

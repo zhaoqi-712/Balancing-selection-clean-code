@@ -13,7 +13,7 @@ and listed in `legacy/README.md`. Line numbers refer to the original files (comm
 - **Change**: `run_analysis.py` takes `--seed` (default 42) and calls `random.seed()` before the pipeline starts; the
   launcher exports `PYTHONHASHSEED=0`. Commit `65cde0a`.
 - **Affects results?** Only which assemblies appear in the clinker plots and the InterPro tables. The candidate gene
-  list does not use random sampling. Approved by Eric (D3).
+  list does not use random sampling. Approved by Zhaoqi Leng (D3).
 
 ### P2-02 · Upstream flank window shifted by one gene (B1)
 - **Error**: not a crash. For a candidate region whose first gene has index k, `find_position_seq()` returned the
@@ -26,7 +26,7 @@ and listed in `legacy/README.md`. Line numbers refer to the original files (comm
   Thesis p11: "five upstream … genes".
 - **Affects results?** Yes. The mean upstream flank depth (filter at `:321-323`) and the farthest upstream anchor change
   by one gene, so the extracted sequences, the 250% distance check and the group counts can change. A second run without
-  this fix measures the effect (see README). Approved by Eric (D4).
+  this fix measures the effect (see README). Approved by Zhaoqi Leng (D4).
 
 ### P2-03 · Contig names with "_" are cut, then matched as substrings (B2)
 - **Error**: not a crash. For a contig such as `scaffold_1` the pipeline extracted another contig's sequence.
@@ -39,7 +39,7 @@ and listed in `legacy/README.md`. Line numbers refer to the original files (comm
   (`CCCCCCCCCC` instead of `AAAAAAAAAA`).
 - **Affects results?** Only for assemblies whose contig names contain `_`. GenBank (GCA) contig accessions such as
   `CM000169.1` or `JAxxxx010000001.1` have none, so for them the outputs, including file names, are identical.
-  Checked for the 10 selected assemblies in the run report. Approved by Eric (D4).
+  Checked for the 10 selected assemblies in the run report. Approved by Zhaoqi Leng (D4).
 
 ### P2-07 · Single-line AUGUSTUS proteins absorbed the following comment lines (InterPro stage)
 - **Error:** InterProScan stopped with `'sequence' is not an amino acid sequence [MLEN...VA]EVIDENCEFORANDAGAINST...`
@@ -101,7 +101,7 @@ and listed in `legacy/README.md`. Line numbers refer to the original files (comm
 - **Change**: the script now warns when a field is missing for every record, and `assembly_selection.md` says so.
 - **Affects results?** No change to the selection; the selected assemblies are all chromosome-level or complete.
 
-## New findings (not changed; need Eric's decision)
+## New findings (not changed; need Zhaoqi Leng's decision)
 
 ### P2-N1 · Downstream window includes the candidate gene when the region ends at the last gene of a sequence
 - Mirror image of B1, found while writing the B1 test. When the last candidate gene is the last transcript on its
@@ -124,7 +124,7 @@ No errors or tracebacks so far (checked at 00:46 EST, job 139006628). Observatio
 - The region starts at or before the first annotated gene of NC_007196.1, so no `i` matches the upstream test,
   `up_position` stays 0 and `find_position_seq()` returns None. The region is skipped, with only this warning.
 - This is B24 from the Phase 1 review (`05_issues.md`). Affects results (one candidate region lost in this run),
-  so not fixed without Eric's decision.
+  so not fixed without Zhaoqi Leng's decision.
 
 ### P2-R3 · Result tables written twice
 - `results/` and `statistics_data/` hold files with the same names and sizes (xlsx, csv, txt). To be confirmed
