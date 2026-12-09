@@ -266,12 +266,16 @@ def all_region_proteins(transformed_path: str, sequence_path: str, protein_path:
 
 # --- InterProScan ---------------------------------------------------------------------------------------
 
-def interproscan(fasta: str, output_base: str, applications: list[str], workdir: str) -> str:
+def interproscan(fasta: str, output_base: str, applications: list[str], workdir: str,
+                 extra_args: list[str] | None = None) -> str:
+    """Run InterProScan on one protein FASTA. ``-f tsv -t p -i -appl -b`` are fixed because the rest of
+    the pipeline reads protein TSV output; ``extra_args`` (config ``interpro.extra_args``, default
+    ``--goterms``) are added after the input file."""
     final = f"{output_base}.tsv"
     if os.path.exists(final):
         log.info("InterProScan result exists, skipped: %s", final)
         return final
-    cmd = ["interproscan.sh", "-f", "tsv", "-t", "p", "-i", fasta, "--goterms",
+    cmd = ["interproscan.sh", "-f", "tsv", "-t", "p", "-i", fasta, *(extra_args or []),
            "-appl", ",".join(applications), "-b", output_base]
     # cwd: InterProScan writes its temp/ folder into the working directory
     done = tools.run(cmd, check=False, cwd=workdir)
@@ -280,13 +284,15 @@ def interproscan(fasta: str, output_base: str, applications: list[str], workdir:
     return final
 
 
-def run_interproscan_all(protein_path: str, annotation_path: str, applications: list[str], workers: int) -> None:
+def run_interproscan_all(protein_path: str, annotation_path: str, applications: list[str], workers: int,
+                         extra_args: list[str] | None = None) -> None:
     tools.require("interproscan.sh")
     os.makedirs(annotation_path, exist_ok=True)
     fastas = sorted(f for f in os.listdir(protein_path) if f.endswith(".fasta"))
     with ProcessPoolExecutor(max_workers=workers) as pool:
         futures = [pool.submit(interproscan, os.path.join(protein_path, f),
-                               os.path.join(annotation_path, f[:-len(".fasta")]), applications, annotation_path)
+                               os.path.join(annotation_path, f[:-len(".fasta")]), applications, annotation_path,
+                               extra_args)
                    for f in fastas]
         for fut in as_completed(futures):
             log.info("[InterPro Done] %s", fut.result())
