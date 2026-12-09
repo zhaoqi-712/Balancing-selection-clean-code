@@ -44,6 +44,7 @@ class Paths:
     protein_dir: str
     interpro_annotation_dir: str
     interpro_xlsx: str
+    assembly_annotation_cache: str
     state_dir: str
     log_dir: str
 
@@ -98,6 +99,7 @@ class Paths:
             protein_dir=protein_dir,
             interpro_annotation_dir=f"{protein_dir}/interpro_annotation",
             interpro_xlsx=f"{results}/interpro_annotation.xlsx",
+            assembly_annotation_cache=f"{main}/assembly_annotations",
             state_dir=f"{main}/.balsel",
             log_dir=f"{main}/logs",
         )

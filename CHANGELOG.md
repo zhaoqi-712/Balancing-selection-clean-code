@@ -42,11 +42,21 @@ pipeline's output compared with the version before; each of them was approved be
 - The run stops with a clear message when `annotation.type_ref` or `annotation.type_augustus` matches no
   GFF feature, or when no RefSeq feature has the `annotation.id_label_ref` attribute.
 
+- `assembly_annotation` (default off): assemblies that come with their own gene annotation (GFF3 or GTF)
+  use it instead of AUGUSTUS in the clinker plots and the InterPro step. Files are given by a table
+  (assembly, file) and/or a folder matched by name; assemblies without one still get AUGUSTUS. The
+  annotation is written in AUGUSTUS' GFF3 shape (gene/mRNA/CDS and the protein comment), so clinker and the
+  InterPro step need no change. `annotation_sources.tsv` records the source of every extracted region.
+  Off by default; with it off, results and resume fingerprints are unchanged.
+
 ### Removed
 - `annotation.id_label_augustus`: it had no effect (the AUGUSTUS attribute column is used as the ID). A
   config that still sets it is rejected.
 
 ### Fixed
+- InterPro step: a gene's protein is looked up by its exact `# start gene <id>` line instead of a substring
+  match. No effect on AUGUSTUS files (their genes come in order g1, g2, ...); needed for annotation gene
+  names where one is the start of another.
 - Resume: the `download` fingerprint no longer includes the assembly list path, only its md5, so the same
   list reached through another path does not rerun the whole pipeline. Fingerprints of earlier versions are
   still accepted, so existing runs are not redone.

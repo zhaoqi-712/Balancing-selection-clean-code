@@ -11,6 +11,7 @@ import shutil
 
 from Bio import SeqIO
 
+from . import assembly_annotation
 from .augustus import annotate_directory
 from .download import header_prefix
 from .gff import read_gff, read_gff_augustus
@@ -75,8 +76,10 @@ def random_select(info: dict, number: int, exclude=()) -> dict:
 
 
 def extract_group(group_info: dict, region_name: str, label: str, assembly_dir: str, output_path: str,
-                  extend: int, number: int, exclude=()) -> None:
-    """Extract the interval between the outermost flank genes (+ ``extend``) for drawn assemblies."""
+                  extend: int, number: int, exclude=(), store=None) -> None:
+    """Extract the interval between the outermost flank genes (+ ``extend``) for drawn assemblies.
+    With ``store`` (an ``assembly_annotation.AnnotationStore``), an assembly that has its own annotation
+    gets a GFF3 of that annotation next to the FASTA file, so AUGUSTUS skips it."""
     for accession, info in random_select(group_info, number, exclude).items():
         seq = list(info["seq_chromosome"])[0]
         up = info["upstream_read_position"][seq]
@@ -88,8 +91,33 @@ def extract_group(group_info: dict, region_name: str, label: str, assembly_dir: 
         out_dir = os.path.join(output_path, region_name)
         os.makedirs(out_dir, exist_ok=True)
         file_name = f"{region_name}__{accession}__{sequence_label(seq, path)}__{start}-{end}__{label}"
-        extract_sequence(path, accession, region_name, seq, start, end, orientation,
-                         os.path.join(out_dir, f"{file_name}.fa"))
+        fasta = extract_sequence(path, accession, region_name, seq, start, end, orientation,
+                                 os.path.join(out_dir, f"{file_name}.fa"))
+        if store is not None and fasta:
+            _own_annotation(store, accession, seq, path, fasta, region_name, start, end, orientation, label,
+                            output_path)
+
+
+def _own_annotation(store, accession: str, seq: str, assembly_path: str, fasta: str, region_name: str,
+                    start: int, end: int, orientation: str, label: str, output_path: str) -> None:
+    """Annotate an extracted region from the assembly's own annotation, if it has one (see
+    ``assembly_annotation``); record which annotation the region got."""
+    if accession not in store:
+        assembly_annotation.record_source(output_path, region_name, accession, label, "AUGUSTUS", "")
+        return
+    record = next(SeqIO.parse(fasta, "fasta"))
+    win_end = start + len(record.seq) - 1                     # the end may lie beyond the contig
+    contig = sequence_label(seq, assembly_path)
+    reverse = orientation.lower() == "reverse"
+    n = assembly_annotation.annotate_extracted(store, accession, contig, fasta, record.id,
+                                               str(record.seq), start, win_end, reverse)
+    if n:
+        assembly_annotation.record_source(output_path, region_name, accession, label, "assembly_annotation", n)
+    else:
+        log.info("%s %s: no complete annotated gene in %s:%d-%d, AUGUSTUS is used", region_name, accession,
+                 contig, start, win_end)
+        assembly_annotation.record_source(output_path, region_name, accession, label,
+                                          "AUGUSTUS (no annotated gene in region)", "")
 
 
 def extract_reference_region(summary: list[dict], reference: str, annotation_sorted: dict, output_path: str,
@@ -130,7 +158,8 @@ def extract_visualization_sequences(summary: list[dict], reference: str, gff_ref
                                     output_path: str, extend: int, ref_assembly: str, assembly_dir: str,
                                     number: int, augustus_species: str,
                                     augustus_args: list[str] | None = None, type_ref: str = "mRNA",
-                                    id_label_ref: str = "locus_tag", augustus_workers: int = 1) -> None:
+                                    id_label_ref: str = "locus_tag", augustus_workers: int = 1,
+                                    store=None) -> None:
     """Sequences for the clinker plots: up to ``number`` assemblies per allele group, AUGUSTUS on each,
     plus the reference region with its AUGUSTUS and RefSeq annotation."""
     os.makedirs(output_path, exist_ok=True)
@@ -138,9 +167,10 @@ def extract_visualization_sequences(summary: list[dict], reference: str, gff_ref
         name = item["region_name"]
         loci = item["up_down_loci"]
         exclude = [reference]
-        extract_group(loci["ref_up_down_loci"], name, "ref_allele", assembly_dir, output_path, extend, number, exclude)
+        extract_group(loci["ref_up_down_loci"], name, "ref_allele", assembly_dir, output_path, extend, number, exclude,
+                      store)
         extract_group(loci["diver_up_down_loci"], name, "diver_allele", assembly_dir, output_path, extend, number,
-                      exclude)
+                      exclude, store)
     annotate_directory(output_path, augustus_species, gff3=True, extra_args=augustus_args,
                        workers=augustus_workers)
     extract_reference_region(summary, reference, read_gff_augustus(gff3_augustus), output_path, extend,
@@ -169,7 +199,8 @@ def extracted_assemblies(sequence_path: str) -> dict:
 
 def extract_interpro_sequences(output_path: str, summary: list[dict], visualization_path: str, extend: int,
                                assembly_dir: str, number: int, augustus_species: str,
-                               augustus_args: list[str] | None = None, augustus_workers: int = 1) -> None:
+                               augustus_args: list[str] | None = None, augustus_workers: int = 1,
+                               store=None) -> None:
     """More assemblies for InterPro: up to ``number`` new ones per group (not drawn before), AUGUSTUS on
     them, then copy everything from the visualization folder."""
     os.makedirs(output_path, exist_ok=True)
@@ -178,9 +209,9 @@ def extract_interpro_sequences(output_path: str, summary: list[dict], visualizat
         name = item["region_name"]
         loci = item["up_down_loci"]
         extract_group(loci["ref_up_down_loci"], name, "ref_allele", assembly_dir, output_path, extend, number,
-                      done[name]["ref_allele"])
+                      done[name]["ref_allele"], store)
         extract_group(loci["diver_up_down_loci"], name, "diver_allele", assembly_dir, output_path, extend, number,
-                      done[name]["diver_allele"])
+                      done[name]["diver_allele"], store)
     annotate_directory(output_path, augustus_species, gff3=True, extra_args=augustus_args,
                        workers=augustus_workers)
     for region in sorted(os.listdir(visualization_path)):

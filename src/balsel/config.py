@@ -61,6 +61,15 @@ def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
     elif not cfg["assembly_list"]:
         cfg["assembly_list"] = os.path.join(cfg["base_path"], "genome_accessions", f"{cfg['species']}.txt")
     cfg["assembly_list"] = os.path.abspath(cfg["assembly_list"])
+    aa = cfg["assembly_annotation"]
+    for key in ("table", "folder"):
+        if aa[key]:
+            aa[key] = os.path.abspath(aa[key])
+    if aa["enabled"]:
+        if aa["table"] and not os.path.isfile(aa["table"]):
+            raise ConfigError(f"assembly_annotation.table: file not found: {aa['table']}")
+        if aa["folder"] and not os.path.isdir(aa["folder"]):
+            raise ConfigError(f"assembly_annotation.folder: folder not found: {aa['folder']}")
     for key in ("reference_fasta", "reference_gff"):
         if cfg[key]:
             cfg[key] = os.path.abspath(cfg[key])
@@ -115,6 +124,14 @@ def validate(cfg: dict) -> None:
         raise ConfigError("flanks.group_by must be 'region' or 'coverage'")
     if not 0 < float(fl["group_min_coverage"]) <= 1:
         raise ConfigError("flanks.group_min_coverage must be > 0 and <= 1")
+    aa = cfg["assembly_annotation"]
+    if not isinstance(aa["enabled"], bool):
+        raise ConfigError("assembly_annotation.enabled must be true or false")
+    if aa["enabled"] and not (aa["table"] or aa["folder"]):
+        raise ConfigError("assembly_annotation.enabled needs a table (assembly<TAB>annotation file) or a folder "
+                          "of annotation files named after the assemblies")
+    if int(aa["translation_table"]) < 1:
+        raise ConfigError("assembly_annotation.translation_table must be an NCBI genetic code number, e.g. 1")
     for key in ("augustus.extra_args", "interpro.extra_args"):
         section, name = key.split(".")
         value = cfg[section][name]

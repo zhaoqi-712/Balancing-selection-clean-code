@@ -117,6 +117,12 @@ python scripts/select_assemblies.py --help     # all options
 `LOC_000001.1`, `LOC_000002.1`, ... in name order; these IDs appear in the results, and
 `genome_accessions/local_assemblies.tsv` in the run folder says which file each ID is.
 
+**Own annotations (optional).** If some assemblies already have a gene annotation (GFF3 or GTF), set
+`assembly_annotation.enabled: true` with a `table` (assembly, annotation file) or a `folder` of files named
+after the assemblies. Those assemblies then show their own genes in the clinker plots and InterPro instead
+of AUGUSTUS predictions; the others still get AUGUSTUS. See the
+[parameter guide](parameters.md#61-assemblies-with-their-own-annotation-assembly_annotation).
+
 In both cases N, the number of assemblies, sets all depth thresholds, so every assembly should be the same
 species as the reference. Check the selection before running (see [method.md, section 6](method.md#6-known-limitations)): remove
 near-identical strains (clones, serial isolates), look for assemblies that are much shorter or longer than
@@ -289,6 +295,7 @@ group for the plots and InterPro (*m* and *s*, default 7 and 15) does not depend
 | `results/<species>_final_candidates.xlsx` | one row per candidate gene in a kept region: region, position, mean depth, depth ratio, overlapping RefSeq genes |
 | `results/genomic_region_genes.csv` | per kept region: the RefSeq and AUGUSTUS genes it overlaps |
 | `results/dropped_candidate_regions.tsv` | every candidate region that was not kept, with the reason and the numbers behind it |
+| `extract_sequences/*/annotation_sources.tsv` | with `assembly_annotation.enabled`: whether each extracted region's genes come from the assembly's own annotation or from AUGUSTUS |
 | `results/clinker_results/<region>_plot.html` | gene order of the region in the reference and in drawn assemblies of both groups |
 | `results/interpro_annotation.xlsx` | Pfam domains of the idiomorph genes per region and allele group |
 | `go_analysis/all_candidate_genes.txt` | RefSeq genes of all kept regions, as input for GO enrichment |

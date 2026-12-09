@@ -22,6 +22,22 @@ assembly_list: null        # ncbi: text file, one assembly accession per line;
 assembly_folder: null      # local: folder with one FASTA file per assembly (.fna/.fa/.fasta/.fas, may be
                            # .gz); the files get IDs LOC_000001.1, ... in name order, listed in
                            # <base_path>/<species>/genome_accessions/local_assemblies.tsv
+
+# --- assemblies with their own gene annotation (optional) ---------------------------------------------
+# With enabled: true, an assembly that has its own annotation (GFF3 or GTF, plain or .gz) gets the genes of
+# that annotation in the clinker plots and the InterPro step instead of an AUGUSTUS prediction; the other
+# assemblies still go to AUGUSTUS. The depth and region steps do not use assembly annotations.
+assembly_annotation:
+  enabled: false
+  table: null              # optional TSV (or CSV): assembly<TAB>annotation file, one assembly per line. The
+                           # assembly is its accession (GCA_...), or for local assemblies the FASTA file name
+                           # (with or without extension) or the run ID (LOC_000001.1). Relative file paths are
+                           # relative to folder (or to the table's folder when folder is not set).
+  folder: null             # folder with the annotation files. Without a table every .gff3/.gff/.gtf(.gz) file
+                           # is matched by name: it must start with the accession (GCA_000002655.1*.gff3) or,
+                           # for local assemblies, with the FASTA file name without extension.
+  translation_table: 1     # genetic code for the protein sequences given to InterProScan (1 = standard)
+
 seed: 42                   # random seed for the assembly draws (clinker / InterPro)
 
 annotation:

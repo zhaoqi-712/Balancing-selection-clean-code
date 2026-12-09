@@ -180,10 +180,13 @@ def protein_from_augustus(gff_path: str, gene: str) -> str:
             line = line.strip()
             if not line.startswith("#"):
                 continue
-            if start_header in line:
+            # exact match: "start gene g1" must not match "start gene g10" (or another annotation's
+            # gene whose name starts with this one, see assembly_annotation)
+            text = line.lstrip("#").strip()
+            if text == start_header:
                 in_gene = True
                 continue
-            if end_header in line:
+            if text == end_header:
                 break
             if not in_gene:
                 continue

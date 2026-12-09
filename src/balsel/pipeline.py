@@ -18,7 +18,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
-from . import __version__, augustus, clinker, depth, download, gff, interpro, merge, positions, sequences, tables
+from . import __version__, assembly_annotation, augustus, clinker, depth, download, gff, interpro, merge, positions, sequences, tables
 from .log import get_logger
 from .paths import Paths
 
@@ -34,6 +34,25 @@ class Context:
         self.assemblies = download.read_assembly_list(cfg["assembly_list"])
         self.genome_num = len(self.assemblies)
         self._cache: dict = {}
+        self.annotation_files = annotation_mapping(cfg)
+        if cfg["assembly_annotation"]["enabled"]:
+            log.info("assembly_annotation: own annotation for %d of %d assemblies; the others get AUGUSTUS",
+                     len(self.annotation_files), self.genome_num)
+            if not self.annotation_files:
+                log.warning("assembly_annotation: no annotation file matched any assembly")
+
+    def annotation_store(self):
+        """AnnotationStore of the assemblies with their own annotation, or None when the setting is off.
+        Built once; the first call checks that each annotation names contigs of its assembly."""
+        if not self.cfg["assembly_annotation"]["enabled"] or not self.annotation_files:
+            return None
+        if "store" not in self._cache:
+            store = assembly_annotation.AnnotationStore(self.annotation_files, self.paths.assembly_annotation_cache,
+                                                        self.cfg["assembly_annotation"]["translation_table"])
+            fastas = {acc: sequences.assembly_path_for(self.paths.assembly_dir, acc) for acc in self.annotation_files}
+            assembly_annotation.check_contigs(store, fastas, download.header_prefix)
+            self._cache["store"] = store
+        return self._cache["store"]
 
     @property
     def lower_limit(self) -> float:
@@ -71,6 +90,21 @@ class Context:
         if "summary" not in self._cache:
             self._cache["summary"] = positions.load_json(self.paths.summary_json)
         return self._cache["summary"]
+
+
+def annotation_mapping(cfg: dict) -> dict[str, str]:
+    """{assembly ID: annotation file} from the ``assembly_annotation`` setting ({} when it is off)."""
+    aa = cfg["assembly_annotation"]
+    if not aa["enabled"]:
+        return {}
+    assemblies = download.read_assembly_list(cfg["assembly_list"])
+    local: dict[str, str] = {}
+    if cfg["assembly_source"] == "local":
+        table = os.path.join(os.path.dirname(cfg["assembly_list"]), "local_assemblies.tsv")
+        with open(table) as fh:
+            next(fh)
+            local = dict(line.rstrip("\n").split("\t", 1) for line in fh if line.strip())
+    return assembly_annotation.resolve(aa, assemblies, local)
 
 
 @dataclass
@@ -170,7 +204,7 @@ def step_sequences(ctx: Context) -> None:
                                               p.assembly_dir, e["assemblies_visualization"],
                                               ctx.cfg["augustus_species"], ctx.cfg["augustus"]["extra_args"],
                                               ctx.cfg["annotation"]["type_ref"], ctx.cfg["annotation"]["id_label_ref"],
-                                              int(ctx.cfg["augustus"]["workers"]))
+                                              int(ctx.cfg["augustus"]["workers"]), ctx.annotation_store())
     os.makedirs(p.state_dir, exist_ok=True)
     with open(_random_state_file(p), "wb") as fh:
         pickle.dump(random.getstate(), fh)
@@ -188,7 +222,8 @@ def step_interpro_sequences(ctx: Context) -> None:
     extra = e["assemblies_interpro"] - e["assemblies_visualization"]
     sequences.extract_interpro_sequences(p.seq_interpro, ctx.summary(), p.seq_visualization, e["extend"],
                                          p.assembly_dir, extra, ctx.cfg["augustus_species"],
-                                         ctx.cfg["augustus"]["extra_args"], int(ctx.cfg["augustus"]["workers"]))
+                                         ctx.cfg["augustus"]["extra_args"], int(ctx.cfg["augustus"]["workers"]),
+                                         ctx.annotation_store())
 
 
 def step_clinker_data(ctx: Context) -> None:
@@ -229,11 +264,12 @@ STEPS: list[Step] = [
          clean=lambda p: [p.statistics]),
     Step("sequences", "sequences and AUGUSTUS for the clinker plots", step_sequences,
          lambda p: [p.seq_visualization, os.path.join(p.state_dir, "random_state.pickle")],
-         ["seed", "extraction", "augustus.extra_args"], clean=lambda p: [p.seq_visualization]),
+         ["seed", "extraction", "augustus.extra_args", "assembly_annotation"], clean=lambda p: [p.seq_visualization]),
     Step("clinker_plots", "clinker HTML plots", step_clinker_plots,
          lambda p: [p.clinker_results], ["clinker.identity_visualization"], clean=lambda p: [p.clinker_results]),
     Step("interpro_sequences", "extra sequences for InterPro", step_interpro_sequences,
-         lambda p: [p.seq_interpro], ["seed", "extraction", "augustus.extra_args"], clean=lambda p: [p.seq_interpro],
+         lambda p: [p.seq_interpro], ["seed", "extraction", "augustus.extra_args", "assembly_annotation"],
+         clean=lambda p: [p.seq_interpro],
          enabled=_interpro_on),
     Step("clinker_data", "clinker comparison tables", step_clinker_data,
          lambda p: [p.clinker_data], ["clinker.identity_data"], clean=lambda p: [p.clinker_data],
@@ -313,6 +349,14 @@ def step_fingerprint(step: Step, cfg: dict, version: int = 0) -> str:
         if folder:
             data["assembly_folder_files"] = [(os.path.basename(f), os.path.getsize(f))
                                              for f in download.local_fasta_files(folder)]
+    if "assembly_annotation" in data:
+        # off (the default): not in the fingerprint, so earlier runs stay valid; on: the matched files by name
+        # and size, not the table or folder path
+        aa = data.pop("assembly_annotation")
+        if aa["enabled"]:
+            data["assembly_annotation"] = {
+                "files": assembly_annotation.fingerprint_data(annotation_mapping(cfg)),
+                "translation_table": int(aa["translation_table"])}
     if isinstance(data.get("interpro"), dict):
         data["interpro"] = {k: v for k, v in data["interpro"].items() if k != "workers"}
     if "assembly_list" in data:

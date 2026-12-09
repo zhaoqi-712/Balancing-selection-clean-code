@@ -49,7 +49,7 @@ augustus:
 3. [Alignment](#3-alignment): `alignment.*`
 4. [Depth and candidate genes](#4-depth-and-candidate-genes): `depth.*`, `candidates.*`
 5. [Flanks and allele groups](#5-flanks-and-allele-groups): `flanks.*`
-6. [Sequences and clinker plots](#6-sequences-and-clinker-plots): `extraction.*`, `clinker.*`
+6. [Sequences and clinker plots](#6-sequences-and-clinker-plots): `extraction.*`, `clinker.*`, `assembly_annotation.*`
 7. [Idiomorph genes and InterPro](#7-idiomorph-genes-and-interpro): `interpro.*`
 8. [Thresholds in numbers](#8-thresholds-in-numbers): what the fractions mean for N = 11, 50, 100
 9. [Which steps rerun after a change](#9-which-steps-rerun-after-a-change)
@@ -321,6 +321,57 @@ whether the locus sits in a larger rearranged block, and adds a little AUGUSTUS 
 clearly related genes. `identity_data` (default 0.01) is kept very low so that the tables contain almost every gene pair, and the
 thresholds of section 7 do the selection.
 
+### 6.1 Assemblies with their own annotation (`assembly_annotation`)
+
+By default every extracted assembly region is annotated with AUGUSTUS. When some assemblies already have a
+gene annotation (NCBI, funannotate, BRAKER, a lab annotation), switch `assembly_annotation.enabled` on and
+say where the files are. Those assemblies then show their own genes in the clinker plots and give their own
+proteins to InterPro; assemblies without an annotation still get AUGUSTUS. Steps 1 to 6 (alignment, depth,
+regions) never use assembly annotations, so the candidate regions and allele groups do not change.
+
+| setting | default | meaning | example |
+|---|---|---|---|
+| `assembly_annotation.enabled` | `false` | use the assemblies' own annotations | `true` |
+| `assembly_annotation.table` | – | optional table, tab- or comma-separated, `assembly` and `annotation file` per line (a header row and `#` lines are skipped) | `data/annotations.tsv` |
+| `assembly_annotation.folder` | – | folder of the annotation files; relative paths in the table are relative to it. Without a table, files are matched by name | `/data/annotations/` |
+| `assembly_annotation.translation_table` | 1 | NCBI genetic code used to translate the CDS for InterPro | `1` |
+
+`enabled: true` needs `table`, `folder` or both. Annotation files are GFF3 or GTF, plain or `.gz`; only the
+CDS lines and their parents (mRNA/transcript, gene) are used, and a `##FASTA` section is ignored.
+
+**Naming the assembly.** In the table, the first column is the assembly accession (`GCA_000150145.1`). For
+local assemblies (`assembly_source: local`) it can be the FASTA file name (`strain_A.fasta.gz`), the file
+name without extension (`strain_A`) or the run ID (`LOC_000001.1`). Without a table, a file of `folder`
+belongs to an assembly when its name starts with the accession, or with the local FASTA file name without
+extension, followed by a non-alphanumeric character or the end: `GCA_000150145.1_ASM15014v1_genomic.gff.gz`
+or `strain_A.gff3`. Two files for one assembly stop the run; use a table then.
+
+```tsv
+assembly	annotation
+GCA_000150145.1	A1163/genomic.gff.gz
+strain_A.fasta.gz	/lab/annotations/strain_A.funannotate.gff3
+```
+
+**How the annotation is integrated.** For each extracted region the genes whose coding sequence lies fully
+inside the region are moved to region coordinates (mirrored when the region is reverse-complemented) and
+written in the same shape as AUGUSTUS output: one transcript per gene (the one with the longest CDS),
+`gene`/`mRNA`/`CDS` lines named `<label>`, `<label>.t1`, `<label>.t1.cds`, and the translated protein in a
+`# protein sequence = [...]` comment. clinker and the InterPro step therefore read them exactly like
+AUGUSTUS genes. `<label>` is the gene's locus_tag (or its ID or Name, without NCBI's `gene-` prefix), with
+`.`, spaces and similar separators replaced by `_`; the original ID and product are kept as the
+`original_id` and `product` attributes. A region in which the annotation has no complete gene (for example
+because the contig is not annotated) falls back to AUGUSTUS.
+
+`extract_sequences/clinker_visualization/annotation_sources.tsv` (and the same file in `clinker_interpro/`)
+lists for every extracted region and assembly whether its genes came from the assembly's annotation or from
+AUGUSTUS. The run stops early when a table row names an unknown assembly or a missing file, or when an
+annotation names none of its assembly's contigs (for example `chr1` against `CP0123.1`).
+
+**Things to keep in mind.** Gene models from different sources split and merge genes differently, so
+a plot that mixes annotated and AUGUSTUS assemblies can show differences that come from the annotation,
+not from the genome; the reference region is always drawn with both its AUGUSTUS and its RefSeq annotation
+for comparison. Annotations are parsed once into `assembly_annotations/` in the run folder.
+
 ---
 
 ## 7. Idiomorph genes and InterPro
@@ -388,7 +439,7 @@ that uses it reruns, and so do all steps after it.
 | `augustus_species`, `annotation.*`, `augustus.extra_args` | `annotate_reference` |
 | `depth.*` | `depth` |
 | `candidates.*`, `flanks.*` | `regions` |
-| `seed`, `extraction.*` | `sequences` |
+| `seed`, `extraction.*`, `assembly_annotation.*` (the matched files by name and size) | `sequences` |
 | `clinker.identity_visualization` | `clinker_plots` |
 | `clinker.identity_data` | `clinker_data` |
 | `interpro.*` except `workers` | `interpro` |
