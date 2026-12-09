@@ -51,6 +51,10 @@ flanks:
   min_group_fraction: 0.1       # each allele group >= this x N (thesis code: min_alignment_fraction / 3)
   max_interval_difference_pct: 250
   min_read_length_fraction: 0.9 # drop alignments with a deletion of more than 10% of the interval
+  group_by: region              # reference allele group: "region" = one alignment covers the whole candidate
+                                # region (thesis code); "coverage" = the assembly's alignments together cover
+                                # >= group_min_coverage of it (split alignments count)
+  group_min_coverage: 0.9       # used with group_by: coverage
 
 # --- step 4: sequences, clinker, InterPro -----------------------------------------------------------
 extraction:

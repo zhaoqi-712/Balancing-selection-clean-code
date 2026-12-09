@@ -80,6 +80,10 @@ def validate(cfg: dict) -> None:
             raise ConfigError(f"flanks.{key} must be between 0 and 1")
     if fl["depth_rule"] not in ("either", "both"):
         raise ConfigError("flanks.depth_rule must be 'either' or 'both'")
+    if fl["group_by"] not in ("region", "coverage"):
+        raise ConfigError("flanks.group_by must be 'region' or 'coverage'")
+    if not 0 < float(fl["group_min_coverage"]) <= 1:
+        raise ConfigError("flanks.group_min_coverage must be > 0 and <= 1")
     for key in ("augustus.extra_args", "interpro.extra_args"):
         section, name = key.split(".")
         value = cfg[section][name]

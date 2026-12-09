@@ -6,7 +6,9 @@ For every candidate region:
 1. take the ``up_num`` genes upstream and ``down_num`` genes downstream (AUGUSTUS annotation);
 2. require a mean flank depth >= the lower depth limit on at least one side;
 3. assemblies with an alignment that fully covers the region form the "ref_allele" group, all other
-   assemblies the "diver_allele" group;
+   assemblies the "diver_allele" group (``flanks.group_by: region``, the thesis rule); with
+   ``group_by: coverage`` an assembly is "ref_allele" when its alignments together cover at least
+   ``flanks.group_min_coverage`` of the region, so a split alignment still counts;
 4. for each assembly, find the outermost upstream and downstream flank genes that it aligns to, on
    one shared contig, and compare the distance between them with the reference;
 5. keep regions with enough assemblies in both groups.
@@ -192,15 +194,55 @@ def flank_depth_ok(window: dict, gene_depth_by_id: dict, cutoff: float, rule: st
 
 # --- allele groups and flank positions ------------------------------------------------------------------
 
-def region_alignments(window: dict, bam_path: str, all_assemblies: list[str], min_length_fraction: float) -> dict:
+GROUP_RULES = ("region", "coverage")
+
+
+def covered_assemblies(bam_path: str, seq: str, start: int, end: int, min_coverage: float) -> list[str]:
+    """Accessions whose alignments, merged, cover at least ``min_coverage`` of reference ``seq:start-end``
+    (1-based, inclusive), in order of their first alignment. Every alignment counts, also when the
+    assembly's sequence is split over several alignments (contig break, indel, rearrangement)."""
+    spans: dict[str, list[tuple[int, int]]] = {}
+    lo, hi = start - 1, end                      # 0-based half-open
+    with pysam.AlignmentFile(bam_path, "rb") as bam:
+        for read in bam.fetch(seq, lo, hi):
+            if read.is_unmapped or read.is_secondary:
+                continue
+            a, b = max(read.reference_start, lo), min(read.reference_end, hi)
+            if a < b:
+                parts = read.query_name.split("_")
+                spans.setdefault(f"{parts[0]}_{parts[1]}", []).append((a, b))
+    length = hi - lo
+    result = []
+    for accession, intervals in spans.items():
+        covered, cur_a, cur_b = 0, None, None
+        for a, b in sorted(intervals):
+            if cur_b is None or a > cur_b:
+                if cur_b is not None:
+                    covered += cur_b - cur_a
+                cur_a, cur_b = a, b
+            else:
+                cur_b = max(cur_b, b)
+        covered += cur_b - cur_a
+        if covered >= min_coverage * length:
+            result.append(accession)
+    return result
+
+
+def region_alignments(window: dict, bam_path: str, all_assemblies: list[str], min_length_fraction: float,
+                      group_by: str = "region", min_coverage: float = 0.9) -> dict:
     def at(pos):
         return alignments_at(bam_path, pos["seq_ID"], pos["start"], pos["end"],
                              min_length_fraction=min_length_fraction)
 
     region = window["position"]
-    region_info = alignments_at(bam_path, region["seq_ID"], region["start"], region["end"],
-                                min_length_fraction=min_length_fraction)
-    involved = aligned_assemblies(region_info)
+    if group_by == "region":
+        region_info = alignments_at(bam_path, region["seq_ID"], region["start"], region["end"],
+                                    min_length_fraction=min_length_fraction)
+        involved = aligned_assemblies(region_info)
+    elif group_by == "coverage":
+        involved = covered_assemblies(bam_path, region["seq_ID"], region["start"], region["end"], min_coverage)
+    else:
+        raise ValueError(f"unknown grouping rule '{group_by}'; use one of {GROUP_RULES}")
     return {
         "position_assembly": {
             "involved_assembly": involved,
@@ -342,7 +384,8 @@ def analyze_candidates(candidate_merge: dict, annotation_sorted: dict, gene_dept
                 log.info("%s dropped: flank depth below %.2f", name, flank_cutoff)
                 drop("flank depth", f"mean flank depth < {flank_cutoff:.2f} {sides}")
                 continue
-            alignment = region_alignments(window, bam_path, all_assemblies, fl["min_read_length_fraction"])
+            alignment = region_alignments(window, bam_path, all_assemblies, fl["min_read_length_fraction"],
+                                          fl["group_by"], fl["group_min_coverage"])
             status = group_status(alignment)
             loci = {
                 "ref_up_down_loci": filter_loci(flank_loci(status["ref_allele"], window, alignment),
