@@ -44,7 +44,8 @@ For each region (code: `positions.analyze_candidates`):
 1. **Flank window.** The 5 genes upstream and the 5 genes downstream of the region. A region with no flank
    gene on one side is dropped (`at sequence end`).
 2. **Flank depth.** The mean depth of the flank genes on one side, taken over the flank genes that exist,
-   must be at least 0.2 N on at least one side (`flank depth`).
+   must be at least 0.2 N on at least one side (`flank depth`; settings `flanks.min_depth_fraction` and
+   `flanks.depth_rule`).
 3. **Allele groups.** An assembly belongs to the **reference group** when one single alignment covers the
    whole region and spans at least 90 % of its length on the assembly. All other assemblies form the
    **divergent group**.
@@ -54,7 +55,7 @@ For each region (code: `positions.analyze_candidates`):
    counted.
 5. **Group sizes.** The region is kept when both groups have at least one assembly (`empty allele group`),
    at least 0.3 N assemblies have anchors (`too few assemblies`), and each group has at least 0.1 N
-   assemblies (`small allele group`).
+   assemblies (`small allele group`; setting `flanks.min_group_fraction`).
 
 Every dropped region is written to `results/dropped_candidate_regions.tsv` with its reason and numbers.
 

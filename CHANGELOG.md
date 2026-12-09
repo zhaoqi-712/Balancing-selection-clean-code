@@ -14,6 +14,17 @@ pipeline's output compared with the version before; each of them was approved be
 - Phase 4: configurations and assembly lists for 50 and 100 *A. fumigatus* genomes (near-clones removed),
   and for the other-species test (*N. crassa*, *B. cinerea*, *C. parasitica*).
 
+- New settings, reviewed by Eric (2026-12-09); their defaults give the thesis results:
+  `flanks.min_depth_fraction` and `flanks.depth_rule` (flank depth cutoff and whether one or both sides must
+  reach it; before, the cutoff was `depth.lower_fraction`), `flanks.min_group_fraction` (before,
+  `min_alignment_fraction` / 3), `augustus.extra_args` and `interpro.extra_args`.
+- The run stops with a clear message when `annotation.type_ref` or `annotation.type_augustus` matches no
+  GFF feature, or when no RefSeq feature has the `annotation.id_label_ref` attribute.
+
+### Removed
+- `annotation.id_label_augustus`: it had no effect (the AUGUSTUS attribute column is used as the ID). A
+  config that still sets it is rejected.
+
 ### Fixed
 - `align`: `samtools sort` now writes to a fresh temporary folder and a `.part` file, removes leftovers of
   interrupted runs and checks the BAM with `samtools quickcheck`. Before, leftover temporary files from a
