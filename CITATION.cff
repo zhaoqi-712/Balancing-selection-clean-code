@@ -6,6 +6,18 @@ authors:
   - family-names: Leng
     given-names: Zhaoqi
 repository-code: "https://github.com/zhaoqi-712/balancing-selection-clean-code"
+abstract: >-
+  balsel aligns many genome assemblies of one fungal species to a reference genome and reports genes
+  covered by an intermediate fraction of the assemblies, a sign of two old, divergent alleles kept by
+  long-term balancing selection. It checks the conserved flanking genes, splits the assemblies into allele
+  groups, draws clinker comparisons and annotates the idiomorph genes with InterProScan.
+keywords:
+  - balancing selection
+  - fungi
+  - comparative genomics
+  - genome assemblies
+  - idiomorph
+  - read depth
 version: 0.3.0.dev0
 preferred-citation:
   type: thesis
