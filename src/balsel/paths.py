@@ -3,7 +3,7 @@ compared file by file with the phase 2 baseline."""
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
@@ -47,6 +47,27 @@ class Paths:
     assembly_annotation_cache: str
     state_dir: str
     log_dir: str
+    insertion_dir: str
+    insertion_breakpoints: str
+    insertion_sites: str
+
+    def insertion(self) -> "Paths":
+        """The same run with the outputs of the insertion analysis (``insertions.enabled``) under
+        ``<main>/insertions/``: shared inputs (assemblies, reference, BAM, depth) stay where they are,
+        everything from the candidate regions on (summary, results, sequences, clinker, InterPro, the random
+        state) gets its own folder, so the depth results are never overwritten."""
+        sub = os.path.join(self.main, "insertions")
+        shared = {"main", "assembly_dir", "ref_dir", "ref_assembly", "ref_fai", "gff_refseq", "gff_refseq_filtered",
+                  "gff_augustus", "gff3_augustus", "gff_augustus_filtered", "id_dict", "bam_dir", "bam",
+                  "depth_dir", "depth_tmp", "base_depth", "gene_depth", "region_depth", "log_dir",
+                  "insertion_dir", "insertion_breakpoints", "insertion_sites"}
+        moved = {}
+        for name, value in self.__dict__.items():
+            if name in shared:
+                continue
+            rel = os.path.relpath(value, self.main)
+            moved[name] = os.path.join(sub, rel.replace("final_candidates", "final_insertions"))
+        return replace(self, **moved)
 
     @classmethod
     def from_config(cls, cfg: dict) -> "Paths":
@@ -102,4 +123,7 @@ class Paths:
             assembly_annotation_cache=f"{main}/assembly_annotations",
             state_dir=f"{main}/.balsel",
             log_dir=f"{main}/logs",
+            insertion_dir=f"{main}/insertions/insertion_calculation",
+            insertion_breakpoints=f"{main}/insertions/insertion_calculation/insertion_breakpoints.txt",
+            insertion_sites=f"{main}/insertions/insertion_calculation/insertion_sites.tsv",
         )

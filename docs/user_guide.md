@@ -208,6 +208,10 @@ balsel run -c my.yml --force                     # rerun everything
 | 9 | `interpro_sequences` | more assemblies for InterPro | `extract_sequences/clinker_interpro/` |
 | 10 | `clinker_data` | clinker comparison tables | `interpro_analysis/clinker_comparison/` |
 | 11 | `interpro` | idiomorph proteins and their Pfam domains | `results/interpro_annotation.xlsx` |
+| 12 | `insertion_sites` | insertions relative to the reference: breakpoints and sites (only with `insertions.enabled`) | `insertions/insertion_calculation/` |
+| 13 | `insertion_regions` | sites in the depth window, flank and allele-group checks | `insertions/temp/`, `insertions/results/dropped_candidate_regions.tsv` |
+| 14 | `insertion_tables` | result tables | `insertions/results/<species>_final_insertions.xlsx`, `insertions/statistics_data/` |
+| 15-19 | `insertion_sequences` ... `insertion_interpro` | steps 7-11 on the insertion regions | under `insertions/` |
 
 All paths are under `<base_path>/<species>/`.
 
@@ -302,6 +306,7 @@ group for the plots and InterPro (*m* and *s*, default 7 and 15) does not depend
 | `statistics_data/` | depth histogram and per-gene depth tables |
 | `temp/candidate_data_summary.json` | everything the `regions` step found: flank windows, allele groups, flank coordinates in each assembly |
 | `logs/balsel_<time>.log` | log of every run |
+| `insertions/` | with `insertions.enabled`: the insertion analysis, same layout as above; `insertions/results/<species>_final_insertions.xlsx` has one row per kept insertion region (site, reference and insertion assemblies, insertion lengths, group sizes) and `insertions/insertion_calculation/insertion_sites.tsv` lists every site |
 
 Reasons in `dropped_candidate_regions.tsv`:
 
@@ -312,6 +317,7 @@ Reasons in `dropped_candidate_regions.tsv`:
 | `empty allele group` | no assembly with usable flanks in one of the two groups |
 | `too few assemblies` | fewer than 0.3 × N assemblies with usable flanks |
 | `small allele group` | one group has fewer than `min_group_fraction` × N assemblies |
+| `same region as another site` | insertion analysis only: another site gives the same region and was kept |
 
 ## 5. Troubleshooting
 

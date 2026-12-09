@@ -132,6 +132,13 @@ def validate(cfg: dict) -> None:
                           "of annotation files named after the assemblies")
     if int(aa["translation_table"]) < 1:
         raise ConfigError("assembly_annotation.translation_table must be an NCBI genetic code number, e.g. 1")
+    ins = cfg["insertions"]
+    if not isinstance(ins["enabled"], bool):
+        raise ConfigError("insertions.enabled must be true or false")
+    if int(ins["min_length"]) < 1:
+        raise ConfigError("insertions.min_length must be >= 1")
+    if int(ins["breakpoint_window"]) < 0:
+        raise ConfigError("insertions.breakpoint_window must be >= 0")
     for key in ("augustus.extra_args", "interpro.extra_args"):
         section, name = key.split(".")
         value = cfg[section][name]

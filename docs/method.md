@@ -89,6 +89,45 @@ For each region (code: `positions.analyze_candidates`):
 
 Every dropped region is written to `results/dropped_candidate_regions.tsv` with its reason and numbers.
 
+## 4a. Insertions relative to the reference (optional)
+
+With `insertions.enabled: true` (default false) `balsel` also looks for loci where the divergent allele is an
+**insertion**: some assemblies carry extra sequence that the reference lacks. That sequence has no reference
+bases, so the depth does not drop and sections 3-4 miss it. The unit is then the gap between two reference
+bases (code: `insertions.py`):
+
+1. **Breakpoints.** Every insertion of at least `insertions.min_length` (default 200) bp in an assembly, read
+   from the BAM of step `align` in two forms: an `I` operation inside one alignment, or two alignments of
+   one contig (primary and supplementary, same strand) that meet on the reference within
+   `insertions.breakpoint_window` (*w*, default 50) bp but are separated on the contig. Per reference base:
+   `insertions/insertion_calculation/insertion_breakpoints.txt` (sequence, base before the insertion, number
+   of assemblies, insertion lengths).
+2. **Sites.** Breakpoints of different assemblies at most *w* bp apart are one site (in repeats the same
+   insertion is placed a few bases apart).
+3. **Reference assemblies.** At each site, an assembly is a reference assembly when one alignment runs
+   through the site and *w* bp on both sides without an insertion of at least `min_length` there. Their
+   number plays the role of the depth: a site is a candidate when it lies between *lo*·*N* and *hi*·*N*.
+   The carriers are not counted, because they may carry different insertions (several haplotypes) at one
+   site; the site table lists the number of carriers and the minimum, median and maximum insertion length.
+   All sites: `insertions/insertion_calculation/insertion_sites.tsv`.
+4. **Region.** A site inside a gene becomes the region of that gene (named after the gene), as a
+   candidate gene would; a site between genes is a region of its own, named `<gene before>-<gene after>`, and
+   those two genes are the first flank genes. When two sites give the same region, the one whose number of
+   reference assemblies is closest to *N*/2 is kept, the other is dropped (`same region as another site`).
+5. **Flank and group checks** as in section 4, with one difference: the reference group is the reference
+   assemblies of step 3, the divergent group every other assembly (as in the depth analysis). Assemblies
+   whose contig breaks at the site fall out at the anchor check (no shared contig for both anchors). The
+   insertion adds its length to the anchor interval of the divergent group, so insertions longer than
+   about 2.5 times the flank span fail `flanks.max_interval_difference_pct`.
+6. **Characterisation** (section 5) runs unchanged on the kept insertion regions. The reference group has
+   no idiomorph genes there, so its InterPro domains are usually "none"; between genes, the two neighbouring
+   genes lie between the conserved anchors and are listed for both groups.
+
+All outputs of the insertion analysis go to `<base_path>/<species>/insertions/`, with the same layout as the
+depth analysis (`results/`, `temp/`, `extract_sequences/`, `interpro_analysis/`, `statistics_data/`,
+`go_analysis/`); the result table is `insertions/results/<species>_final_insertions.xlsx`. The depth results
+are never overwritten. Shared inputs (assemblies, reference, BAM, gene depth) are not copied.
+
 ## 5. Sequences, clinker and InterPro
 
 For each kept region:
@@ -113,7 +152,10 @@ From the thesis:
 - **Population structure.** Cryptic species or strongly separated subpopulations create many regions with
   an intermediate frequency of divergent sequence. In the phase 4 test, 90 % of the 724 *N. crassa*
   regions were driven by five divergent assemblies ([species_test](species_test/README.md)).
-- **Insertions.** A divergent allele that aligns as an insertion does not lower the depth and is missed.
+- **Insertions.** A divergent allele that aligns as an insertion does not lower the depth and is missed by
+  the depth analysis; `insertions.enabled` finds such loci (section 4a). Transposon insertions at an
+  intermediate frequency pass the same checks, so their InterPro domains (transposase, reverse transcriptase)
+  should be checked.
 - **Interpretation.** Intermediate-frequency divergent alleles can also come from recent selection or
   migration, not only long-term balancing selection.
 - **Annotation.** Differences between AUGUSTUS and RefSeq gene models can misplace a region.
