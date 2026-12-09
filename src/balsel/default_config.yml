@@ -4,11 +4,15 @@
 
 # --- required ------------------------------------------------------------------------------------
 species: null              # e.g. aspergillus_fumigatus; also the name of the output folder
-reference_genome: null     # RefSeq (GCF_) accession with a GFF annotation, e.g. GCF_000002655.1
+reference_genome: null     # RefSeq (GCF_) accession with a GFF annotation, e.g. GCF_000002655.1, which is
+                           # downloaded; with reference_fasta and reference_gff, a short name for the reference
 augustus_species: null     # AUGUSTUS species name, e.g. aspergillus_fumigatus
 base_path: null            # outputs go to <base_path>/<species>/
 
 # --- inputs ----------------------------------------------------------------------------------------
+reference_fasta: null      # local reference genome FASTA; give it together with reference_gff, and nothing
+reference_gff: null        # is downloaded for the reference. reference_gff must be GFF3 with CDS features
+                           # that carry annotation.id_label_ref and annotation.protein_id_label
 assembly_list: null        # text file, one assembly accession per line;
                            # default <base_path>/genome_accessions/<species>.txt
 seed: 42                   # random seed for the assembly draws (clinker / InterPro)
@@ -17,6 +21,7 @@ annotation:
   type_ref: mRNA           # 3rd GFF column used from the RefSeq annotation (the run stops if none is found)
   type_augustus: transcript  # 3rd GFF column used from the AUGUSTUS annotation (the run stops if none is found)
   id_label_ref: locus_tag  # must exist on the type_ref features, otherwise the run stops
+  protein_id_label: protein_id  # attribute of the reference CDS features that holds the protein ID
   key_words: null          # optional list of words that must all occur in a kept GFF line
 
 # --- step 1: alignment ------------------------------------------------------------------------------

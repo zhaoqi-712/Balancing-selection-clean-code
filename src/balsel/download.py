@@ -111,6 +111,49 @@ def download_reference(reference: str, ref_dir: str) -> tuple[str, str]:
     return fasta, gff
 
 
+def fasta_ids(fasta: str) -> set[str]:
+    """Sequence IDs (first word of each header) of a FASTA file."""
+    ids = set()
+    with open(fasta, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            if line.startswith(">"):
+                ids.add(line[1:].split()[0] if line[1:].strip() else "")
+    return ids
+
+
+def gff_seq_ids(gff: str) -> set[str]:
+    ids = set()
+    with open(gff, encoding="utf-8-sig", errors="replace") as fh:
+        for line in fh:
+            if line.startswith("#") or not line.strip():
+                continue
+            ids.add(line.split("\t", 1)[0])
+    return ids
+
+
+def copy_reference(reference: str, fasta_in: str, gff_in: str, ref_dir: str) -> tuple[str, str]:
+    """Use a local reference: copy ``fasta_in`` and ``gff_in`` (GFF3) to the same names a download
+    would give, ``<ref_dir>/<reference>_genomic.{fna,gff}``. Stops when the GFF names no sequence of the
+    FASTA (for example "chr1" against "NC_007194.1")."""
+    os.makedirs(ref_dir, exist_ok=True)
+    fasta = os.path.join(ref_dir, f"{reference}_genomic.fna")
+    gff = os.path.join(ref_dir, f"{reference}_genomic.gff")
+    seqs_fasta, seqs_gff = fasta_ids(fasta_in), gff_seq_ids(gff_in)
+    if not seqs_fasta:
+        raise RuntimeError(f"reference_fasta {fasta_in} has no FASTA records")
+    if not seqs_fasta & seqs_gff:
+        raise RuntimeError(f"reference_gff {gff_in} names none of the sequences in reference_fasta {fasta_in} "
+                           f"(GFF: {', '.join(sorted(seqs_gff)[:3])}; FASTA: {', '.join(sorted(seqs_fasta)[:3])})")
+    missing = seqs_gff - seqs_fasta
+    if missing:
+        log.warning("reference_gff: %d sequence IDs are not in reference_fasta (e.g. %s)", len(missing),
+                    sorted(missing)[0])
+    shutil.copyfile(fasta_in, fasta)
+    shutil.copyfile(gff_in, gff)
+    log.info("Local reference copied: %s, %s", fasta, gff)
+    return fasta, gff
+
+
 def assembly_files(assembly_list: str, assembly_dir: str) -> list[str]:
     """FASTA files in ``assembly_dir`` whose name contains an accession of the list (sorted)."""
     names = read_assembly_list(assembly_list)

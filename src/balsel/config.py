@@ -48,6 +48,11 @@ def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
         cfg["assembly_list"] = os.path.join(cfg["base_path"], "genome_accessions", f"{cfg['species']}.txt")
     # relative paths are relative to the working directory
     cfg["assembly_list"] = os.path.abspath(cfg["assembly_list"])
+    for key in ("reference_fasta", "reference_gff"):
+        if cfg[key]:
+            cfg[key] = os.path.abspath(cfg[key])
+            if not os.path.isfile(cfg[key]):
+                raise ConfigError(f"{key}: file not found: {cfg[key]}")
     cfg["base_path"] = os.path.abspath(cfg["base_path"])
     return cfg
 
@@ -56,6 +61,9 @@ def validate(cfg: dict) -> None:
     missing = [k for k in REQUIRED if not cfg.get(k)]
     if missing:
         raise ConfigError(f"missing required setting(s): {', '.join(missing)}")
+    if bool(cfg.get("reference_fasta")) != bool(cfg.get("reference_gff")):
+        raise ConfigError("give reference_fasta and reference_gff together (or neither, to download "
+                          "reference_genome from NCBI)")
     d = cfg["depth"]
     if not 0 <= d["lower_fraction"] <= d["upper_fraction"] <= 1:
         raise ConfigError("depth: need 0 <= lower_fraction <= upper_fraction <= 1")

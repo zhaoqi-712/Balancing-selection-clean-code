@@ -90,7 +90,11 @@ def step_download(ctx: Context) -> None:
     failed = download.download_genomes(ctx.cfg["assembly_list"], p.assembly_dir)
     if failed:
         raise RuntimeError(f"download failed for: {', '.join(failed)}")
-    download.download_reference(ctx.cfg["reference_genome"], p.ref_dir)
+    cfg = ctx.cfg
+    if cfg["reference_fasta"]:
+        download.copy_reference(cfg["reference_genome"], cfg["reference_fasta"], cfg["reference_gff"], p.ref_dir)
+    else:
+        download.download_reference(cfg["reference_genome"], p.ref_dir)
 
 
 def step_align(ctx: Context) -> None:
@@ -122,7 +126,8 @@ def step_depth(ctx: Context) -> None:
 
 def step_regions(ctx: Context) -> None:
     p = ctx.paths
-    gff.create_id_table(p.gff_refseq, p.id_dict, ctx.cfg["annotation"]["id_label_ref"], "CDS")
+    ann = ctx.cfg["annotation"]
+    gff.create_id_table(p.gff_refseq, p.id_dict, ann["id_label_ref"], "CDS", ann["protein_id_label"])
     augustus_sorted, _ = ctx.annotation_augustus()
     _, merged = ctx.candidates()
     gene_depth = merge.read_depth_table(p.gene_depth)
@@ -202,7 +207,7 @@ def _interpro_on(cfg: dict) -> bool:
 STEPS: list[Step] = [
     Step("download", "download assemblies and reference from NCBI", step_download,
          lambda p: [p.ref_assembly, p.gff_refseq, p.assembly_dir],
-         ["species", "reference_genome", "assembly_list"]),
+         ["species", "reference_genome", "assembly_list", "reference_fasta", "reference_gff"]),
     Step("align", "minimap2 alignment of all assemblies to the reference", step_align,
          lambda p: [p.bam, f"{p.bam}.bai"], ["alignment.minimap2_preset"]),
     Step("annotate_reference", "AUGUSTUS on the reference, filtered annotations", step_annotate_reference,
@@ -244,8 +249,26 @@ def _get(cfg: dict, dotted: str):
     return value
 
 
+# Optional local input files: left out of the fingerprint when not set (so runs made before these
+# settings existed stay valid), and fingerprinted by content when set (so the path does not matter).
+LOCAL_FILE_KEYS = ("reference_fasta", "reference_gff")
+
+
+def _md5(path: str) -> str:
+    digest = hashlib.md5()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def step_fingerprint(step: Step, cfg: dict) -> str:
     data = {k: _get(cfg, k) for k in step.config_keys}
+    for key in LOCAL_FILE_KEYS:
+        if key in data:
+            path = data.pop(key)
+            if path:
+                data[f"{key}_md5"] = _md5(path)
     if isinstance(data.get("interpro"), dict):
         data["interpro"] = {k: v for k, v in data["interpro"].items() if k != "workers"}
     if "assembly_list" in data:

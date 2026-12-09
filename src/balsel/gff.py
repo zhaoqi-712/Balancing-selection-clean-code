@@ -164,18 +164,23 @@ def load_annotation_augustus(gff_path: str, feature_type: str):
     return annotation_sorted, annotation_by_id(annotation_sorted)
 
 
-def create_id_table(gff_path: str, output_csv: str, id_label: str = "locus_tag", keep_type: str = "CDS") -> str:
-    """CSV with protein_id, gene_id (``id_label``) and mrna_id for every CDS of the RefSeq GFF."""
+def create_id_table(gff_path: str, output_csv: str, id_label: str = "locus_tag", keep_type: str = "CDS",
+                    protein_label: str = "protein_id") -> str:
+    """CSV with protein_id (attribute ``protein_label``), gene_id (``id_label``) and mrna_id (the CDS
+    Parent, without NCBI's "rna-" prefix) for every CDS of the reference GFF."""
     rows = []
     for features in read_gff(gff_path, id_label, keep_type).values():
         for feature in features:
-            try:
-                protein_id = feature["protein_id"]
-            except KeyError:
+            protein_id = feature.get(protein_label)
+            gene_id = feature.get(id_label)
+            if protein_id is None or gene_id is None:
                 continue
-            gene_id = feature[id_label]
-            mrna_id = feature["Parent"][4:].split("-")[-1]
+            parent = feature.get("Parent", "")
+            mrna_id = parent[4:].split("-")[-1] if parent.startswith("rna-") else parent   # NCBI: rna-XM_...
             rows.append([protein_id, gene_id, mrna_id])
+    if not rows:
+        raise AnnotationError(f"{gff_path}: no {keep_type} feature has both '{protein_label}' "
+                              f"(annotation.protein_id_label) and '{id_label}' (annotation.id_label_ref)")
     with open(output_csv, "w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
         writer.writerow(["protein_id", "gene_id", "mrna_id"])
