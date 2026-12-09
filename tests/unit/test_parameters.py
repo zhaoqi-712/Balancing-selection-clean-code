@@ -229,3 +229,61 @@ def test_id_table_ncbi_parent_unchanged(tmp_path):
     out = tmp_path / "ids.csv"
     gff.create_id_table(str(ncbi), str(out))
     assert out.read_text().splitlines()[1] == "XP_1.1,AFUA_1G00100,XM_1.1"
+
+
+# --- reference group by coverage (Eric, 2026-12-09) ---------------------------------------------------
+
+def write_bam(path, reads):
+    """reads: (query name, 0-based reference start, length) on "chr1" (10 kb), as simple matches."""
+    import pysam
+    header = {"HD": {"VN": "1.6", "SO": "coordinate"}, "SQ": [{"SN": "chr1", "LN": 10000}]}
+    unsorted = str(path) + ".unsorted.bam"
+    with pysam.AlignmentFile(unsorted, "wb", header=header) as out:
+        for name, start, length in reads:
+            seg = pysam.AlignedSegment()
+            seg.query_name, seg.reference_id, seg.reference_start = name, 0, start
+            seg.query_sequence = "A" * length
+            seg.cigarstring, seg.mapping_quality, seg.flag = f"{length}M", 60, 0
+            out.write(seg)
+    pysam.sort("-o", str(path), unsorted)
+    pysam.index(str(path))
+    return str(path)
+
+
+def test_covered_assemblies_merges_split_alignments(tmp_path):
+    bam = write_bam(tmp_path / "a.bam", [
+        ("GCA_1.1_ctg1", 999, 1000),                                  # whole region 1000-1999 in one piece
+        ("GCA_2.1_ctg1", 999, 500), ("GCA_2.1_ctg2", 1549, 450),      # split, 950 of 1000 bases
+        ("GCA_3.1_ctg1", 999, 600), ("GCA_3.1_ctg2", 1299, 300),      # overlapping pieces, 600 bases
+        ("GCA_4.1_ctg1", 0, 1100),                                    # 100 bases of the region
+    ])
+    assert positions.covered_assemblies(bam, "chr1", 1000, 1999, 0.9) == ["GCA_1.1", "GCA_2.1"]
+    assert positions.covered_assemblies(bam, "chr1", 1000, 1999, 0.6) == ["GCA_1.1", "GCA_2.1", "GCA_3.1"]
+    # the thesis rule needs one alignment over the whole region: only GCA_1.1
+    window = {"position": {"seq_ID": "chr1", "start": 1000, "end": 1999}, "upstream_position": [],
+              "downstream_position": []}
+    accs = ["GCA_1.1", "GCA_2.1", "GCA_3.1", "GCA_4.1"]
+    region = positions.region_alignments(window, bam, accs, 0.9)
+    cover = positions.region_alignments(window, bam, accs, 0.9, "coverage", 0.9)
+    assert region["position_assembly"]["involved_assembly"] == ["GCA_1.1"]
+    assert cover["position_assembly"]["involved_assembly"] == ["GCA_1.1", "GCA_2.1"]
+    assert sorted(cover["position_assembly"]["uninvolved_assembly"]) == ["GCA_3.1", "GCA_4.1"]
+
+
+def test_group_by_coverage_runs_and_default_is_thesis_rule(tmp_path, tmp_path_factory):
+    accs, ann, gene_data, cand, bam = synthetic_case(tmp_path, 1)
+    base = positions.analyze_candidates(cand, ann, gene_data, bam, accs, default_config(), 11)
+    explicit = default_config()
+    explicit["flanks"].update(group_by="region", group_min_coverage=0.9)
+    assert positions.analyze_candidates(cand, ann, gene_data, bam, accs, explicit, 11) == base
+    cov = default_config()
+    cov["flanks"]["group_by"] = "coverage"
+    dropped = []
+    kept = positions.analyze_candidates(cand, ann, gene_data, bam, accs, cov, 11, dropped)
+    assert len(kept) + len(dropped) == len(cand["chr1"])
+
+
+@pytest.mark.parametrize("override", [{"group_by": "genes"}, {"group_min_coverage": 0}])
+def test_bad_group_settings(tmp_path, override):
+    with pytest.raises(ConfigError, match="group_"):
+        load_config(write(tmp_path, {**REQ, "flanks": override}))
