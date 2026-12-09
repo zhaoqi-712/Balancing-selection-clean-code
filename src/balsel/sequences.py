@@ -93,9 +93,12 @@ def extract_group(group_info: dict, region_name: str, label: str, assembly_dir: 
 
 
 def extract_reference_region(summary: list[dict], reference: str, annotation_sorted: dict, output_path: str,
-                             extend: int, ref_assembly: str, label: str) -> None:
+                             extend: int, ref_assembly: str, label: str,
+                             transcript_type: str | None = None) -> None:
     """Reference sequence of each region (outermost flank genes +/- ``extend``) and the annotation
-    features that lie fully inside it, with coordinates relative to the extracted sequence."""
+    features that lie fully inside it, with coordinates relative to the extracted sequence.
+    Features of type ``transcript_type`` are written as "transcript", as the thesis code did for "mRNA":
+    "mRNA" for the AUGUSTUS GFF3, ``annotation.type_ref`` for the RefSeq GFF3."""
     for item in summary:
         name = item["region_name"]
         window = item["position_info"]
@@ -116,7 +119,7 @@ def extract_reference_region(summary: list[dict], reference: str, annotation_sor
                 if not (ann["start"] >= start and ann["end"] <= end):
                     continue
                 ftype = ann.get("type", ".")
-                if ftype == "mRNA":
+                if transcript_type and ftype == transcript_type:
                     ftype = "transcript"
                 writer.writerow([seq_name, ann.get("source", "."), ftype, str(ann["start"] - start + 1),
                                  str(ann["end"] - start + 1), ann.get("score", "."), ann.get("strand", "."),
@@ -126,7 +129,8 @@ def extract_reference_region(summary: list[dict], reference: str, annotation_sor
 def extract_visualization_sequences(summary: list[dict], reference: str, gff_refseq: str, gff3_augustus: str,
                                     output_path: str, extend: int, ref_assembly: str, assembly_dir: str,
                                     number: int, augustus_species: str,
-                                    augustus_args: list[str] | None = None) -> None:
+                                    augustus_args: list[str] | None = None, type_ref: str = "mRNA",
+                                    id_label_ref: str = "locus_tag") -> None:
     """Sequences for the clinker plots: up to ``number`` assemblies per allele group, AUGUSTUS on each,
     plus the reference region with its AUGUSTUS and RefSeq annotation."""
     os.makedirs(output_path, exist_ok=True)
@@ -139,9 +143,9 @@ def extract_visualization_sequences(summary: list[dict], reference: str, gff_ref
                       exclude)
     annotate_directory(output_path, augustus_species, gff3=True, extra_args=augustus_args)
     extract_reference_region(summary, reference, read_gff_augustus(gff3_augustus), output_path, extend,
-                             ref_assembly, "ref_AUGUSTUS")
-    extract_reference_region(summary, reference, read_gff(gff_refseq), output_path, extend, ref_assembly,
-                             "ref_RefSeq")
+                             ref_assembly, "ref_AUGUSTUS", transcript_type="mRNA")
+    extract_reference_region(summary, reference, read_gff(gff_refseq, id_label_ref), output_path, extend,
+                             ref_assembly, "ref_RefSeq", transcript_type=type_ref)
 
 
 def extracted_assemblies(sequence_path: str) -> dict:

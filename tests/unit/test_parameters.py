@@ -287,3 +287,34 @@ def test_group_by_coverage_runs_and_default_is_thesis_rule(tmp_path, tmp_path_fa
 def test_bad_group_settings(tmp_path, override):
     with pytest.raises(ConfigError, match="group_"):
         load_config(write(tmp_path, {**REQ, "flanks": override}))
+
+
+# --- clinker reference annotation follows annotation.type_ref ----------------------------------------
+
+def _reference_region_types(tmp_path, gff_text, transcript_type):
+    from balsel.gff import read_gff
+    from balsel.sequences import extract_reference_region
+
+    tmp_path.mkdir()
+    fasta = tmp_path / "ref.fna"
+    fasta.write_text(">chr1\n" + "A" * 400 + "\n")
+    gff_path = tmp_path / "ref.gff"
+    gff_path.write_text(gff_text)
+    window = {"position": {"seq_ID": "chr1"}, "upstream_position": [{"start": 50}],
+              "downstream_position": [{"end": 300}]}
+    out = tmp_path / "out"
+    extract_reference_region([{"region_name": "r1", "position_info": window}], "REF", read_gff(str(gff_path)),
+                             str(out), 0, str(fasta), "ref_RefSeq", transcript_type=transcript_type)
+    lines = (out / "r1" / "r1__REF__chr1__50-200__ref_RefSeq.gff3").read_text().splitlines()[1:]
+    return [line.split("\t")[2] for line in lines]
+
+
+def test_reference_region_renames_type_ref(tmp_path):
+    gff_text = ("chr1\tRefSeq\tgene\t60\t200\t.\t+\t.\tID=g1;locus_tag=L1\n"
+                "chr1\tRefSeq\tmRNA\t60\t200\t.\t+\t.\tID=m1;Parent=g1\n"
+                "chr1\tRefSeq\tCDS\t60\t200\t.\t+\t0\tID=c1;Parent=m1\n")
+    # default (thesis): mRNA is written as transcript
+    assert _reference_region_types(tmp_path / "a", gff_text, "mRNA") == ["gene", "transcript", "CDS"]
+    # another annotation whose transcripts are typed "transcript" keeps them as they are
+    other = gff_text.replace("\tmRNA\t", "\ttranscript\t")
+    assert _reference_region_types(tmp_path / "b", other, "transcript") == ["gene", "transcript", "CDS"]

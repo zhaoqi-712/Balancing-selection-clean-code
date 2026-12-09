@@ -165,7 +165,8 @@ def step_sequences(ctx: Context) -> None:
     sequences.extract_visualization_sequences(ctx.summary(), ctx.cfg["reference_genome"], p.gff_refseq,
                                               p.gff3_augustus, p.seq_visualization, e["extend"], p.ref_assembly,
                                               p.assembly_dir, e["assemblies_visualization"],
-                                              ctx.cfg["augustus_species"], ctx.cfg["augustus"]["extra_args"])
+                                              ctx.cfg["augustus_species"], ctx.cfg["augustus"]["extra_args"],
+                                              ctx.cfg["annotation"]["type_ref"], ctx.cfg["annotation"]["id_label_ref"])
     os.makedirs(p.state_dir, exist_ok=True)
     with open(_random_state_file(p), "wb") as fh:
         pickle.dump(random.getstate(), fh)
