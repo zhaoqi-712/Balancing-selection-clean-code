@@ -168,7 +168,8 @@ def step_sequences(ctx: Context) -> None:
                                               p.gff3_augustus, p.seq_visualization, e["extend"], p.ref_assembly,
                                               p.assembly_dir, e["assemblies_visualization"],
                                               ctx.cfg["augustus_species"], ctx.cfg["augustus"]["extra_args"],
-                                              ctx.cfg["annotation"]["type_ref"], ctx.cfg["annotation"]["id_label_ref"])
+                                              ctx.cfg["annotation"]["type_ref"], ctx.cfg["annotation"]["id_label_ref"],
+                                              int(ctx.cfg["augustus"]["workers"]))
     os.makedirs(p.state_dir, exist_ok=True)
     with open(_random_state_file(p), "wb") as fh:
         pickle.dump(random.getstate(), fh)
@@ -186,7 +187,7 @@ def step_interpro_sequences(ctx: Context) -> None:
     extra = e["assemblies_interpro"] - e["assemblies_visualization"]
     sequences.extract_interpro_sequences(p.seq_interpro, ctx.summary(), p.seq_visualization, e["extend"],
                                          p.assembly_dir, extra, ctx.cfg["augustus_species"],
-                                         ctx.cfg["augustus"]["extra_args"])
+                                         ctx.cfg["augustus"]["extra_args"], int(ctx.cfg["augustus"]["workers"]))
 
 
 def step_clinker_data(ctx: Context) -> None:

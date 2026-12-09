@@ -234,6 +234,9 @@ Measured on Pegasus with 8 CPUs (A. *fumigatus*, 29 Mb genome):
 
 AUGUSTUS on the reference takes about 45 minutes regardless of N. The steps after `tables` scale with
 the number of kept regions; most of that time is AUGUSTUS on the extracted sequences and InterProScan.
+To shorten it, set `augustus.workers` to the number of CPUs of the job (and `interpro.workers` to
+what the memory allows, about 15 GB each). These settings only change how many runs happen at the same
+time, not the results, and a finished run is not redone when they change.
 Disk use is about 4.7 GB for N = 50 and 6.5 GB for N = 100. The number of assemblies drawn per allele
 group for the plots and InterPro (*m* and *s*, default 7 and 15) does not depend on N, so N mainly affects
 `download` and `align`.

@@ -55,14 +55,19 @@ def annotate_reference(ref_assembly: str, species: str, parallel: bool = True,
 
 
 def annotate_directory(input_dir: str, species: str, gff3: bool = True,
-                       extra_args: list[str] | None = None) -> None:
+                       extra_args: list[str] | None = None, workers: int = 1) -> None:
     """Run AUGUSTUS on every .fa file below ``input_dir`` (sorted). Failures are logged, as in the
-    thesis code, and do not stop the run."""
+    thesis code, and do not stop the run. With ``workers`` > 1 that many files are annotated at the
+    same time; each file gets its own output, so the results do not depend on ``workers``."""
     fa_files = []
     for root, _, files in os.walk(input_dir):
         fa_files.extend(os.path.join(root, f) for f in files if f.endswith(".fa"))
-    for fa_path in sorted(fa_files):
+
+    def annotate(fa_path: str) -> None:
         try:
             run_augustus(fa_path, species, gff3, extra_args=extra_args)
         except tools.subprocess.CalledProcessError as err:
             log.error("AUGUSTUS failed on %s: %s", fa_path, err)
+
+    with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
+        list(pool.map(annotate, sorted(fa_files)))

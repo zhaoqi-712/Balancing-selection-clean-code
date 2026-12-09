@@ -44,6 +44,7 @@ def test_min_group_fraction_gives_the_thesis_minimum_for_every_n():
     ({"flanks": {"min_depth_fraction": -0.1}}, "min_depth_fraction"),
     ({"augustus": {"extra_args": "--UTR=on"}}, "augustus.extra_args"),
     ({"interpro": {"extra_args": [1]}}, "interpro.extra_args"),
+    ({"augustus": {"workers": 0}}, "augustus.workers"),
     ({"annotation": {"id_label_augustus": "gene_id"}}, "id_label_augustus"),
 ])
 def test_bad_values_rejected(tmp_path, override, message):
@@ -117,6 +118,20 @@ def test_missing_id_attribute_stops(tmp_path):
     assert gff.require_attribute(out, "locus_tag", "annotation.id_label_ref") == 2
     with pytest.raises(gff.AnnotationError, match="'gene_id'.*annotation.id_label_ref"):
         gff.require_attribute(out, "gene_id", "annotation.id_label_ref")
+
+
+def test_parallel_augustus_runs_every_file_once(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(tools, "require", lambda *a: None)
+    monkeypatch.setattr(tools, "run", lambda cmd, **kw: calls.append(cmd[-1]) or open(kw["stdout_path"], "w").close())
+    for region in ("r1", "r2"):
+        (tmp_path / region).mkdir()
+        for i in range(5):
+            (tmp_path / region / f"s{i}.fa").write_text(">a\nACGT\n")
+    augustus.annotate_directory(str(tmp_path), "sp", workers=4)
+    expected = sorted(str(tmp_path / r / f"s{i}.fa") for r in ("r1", "r2") for i in range(5))
+    assert sorted(calls) == expected
+    assert sorted(p.name for p in tmp_path.glob("r*/*.gff3")) == sorted(f"s{i}.gff3" for i in range(5) for _ in "12")
 
 
 # --- extra command-line options -----------------------------------------------------------------------

@@ -38,6 +38,8 @@ extraction:
 interpro:
   extra_args: [--goterms, -dp]           # no online lookup on compute nodes
   workers: 2
+augustus:
+  workers: 8                             # = CPUs of the job
 ```
 
 **Contents**
@@ -142,6 +144,7 @@ your own) gives the gene names and protein IDs in the result tables and the GO i
 | `augustus_species` | required | AUGUSTUS gene model (`augustus --species=help` lists them); used for the reference and for every extracted sequence | `aspergillus_fumigatus`, `neurospora_crassa` |
 | `augustus.extra_args` | `[]` | extra AUGUSTUS options for every run, e.g. `[--genemodel=complete]` | `[--genemodel=complete]` |
 | `augustus.parallel_reference_runs` | true | run the two reference predictions (GFF and GFF3 output) at the same time; no effect on results | `false` |
+| `augustus.workers` | 1 | AUGUSTUS runs at the same time on the extracted sequences (steps 7. `sequences` and 9. `interpro_sequences`, one run per sequence file); set it to the number of CPUs of the job to make these steps faster; no effect on results | `8` |
 | `annotation.type_ref` | `mRNA` | feature type (3rd GFF column) that counts as a gene in the reference GFF | `transcript` (a non-NCBI GFF3) |
 | `annotation.id_label_ref` | `locus_tag` | attribute that names a reference gene, e.g. `AFUA_1G00100` | `ID` or `Name` |
 | `annotation.protein_id_label` | `protein_id` | attribute of the reference CDS features that holds the protein ID | `Name` |
@@ -386,7 +389,7 @@ that uses it reruns, and so do all steps after it.
 | `clinker.identity_visualization` | `clinker_plots` |
 | `clinker.identity_data` | `clinker_data` |
 | `interpro.*` except `workers` | `interpro` |
-| `alignment.minimap2_threads`, `interpro.workers`, `augustus.parallel_reference_runs` | nothing (no effect on results) |
+| `alignment.minimap2_threads`, `interpro.workers`, `augustus.parallel_reference_runs`, `augustus.workers` | nothing (no effect on results) |
 
 `base_path` is where the run lives: a new `base_path` starts a new run. The fingerprint covers settings,
 not code: after changing the code, rerun from the first affected step with `--from-step`.

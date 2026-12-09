@@ -102,8 +102,9 @@ def validate(cfg: dict) -> None:
     for key in ("upstream_genes", "downstream_genes"):
         if int(cfg["flanks"][key]) < 1:
             raise ConfigError(f"flanks.{key} must be >= 1")
-    if int(cfg["interpro"]["workers"]) < 1:
-        raise ConfigError("interpro.workers must be >= 1")
+    for key in ("interpro", "augustus"):
+        if int(cfg[key]["workers"]) < 1:
+            raise ConfigError(f"{key}.workers must be >= 1")
     fl = cfg["flanks"]
     for key in ("min_depth_fraction", "min_alignment_fraction", "min_group_fraction"):
         if not 0 <= float(fl[key]) <= 1:
@@ -129,6 +130,7 @@ def config_hash(cfg: dict) -> str:
     # settings that do not change results
     data.get("interpro", {}).pop("workers", None)
     data.get("augustus", {}).pop("parallel_reference_runs", None)
+    data.get("augustus", {}).pop("workers", None)
     data.get("alignment", {}).pop("minimap2_threads", None)
     text = json.dumps(data, sort_keys=True, default=str)
     return hashlib.sha256(text.encode()).hexdigest()[:16]
