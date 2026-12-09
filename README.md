@@ -27,6 +27,7 @@ and are kept here, unchanged except for documented bug fixes, in
 | page | for |
 |---|---|
 | [User guide](docs/user_guide.md) | installation, configuration reference, running, resume, SLURM, outputs, troubleshooting |
+| [Parameters](docs/parameters.md) | every setting, grouped by pipeline stage, with how related settings work together |
 | [Method](docs/method.md) | what is computed, with every rule and threshold, known limitations, changes from the thesis code |
 | [Reproducing the runs](docs/reproducing.md) | the exact config, assembly list, commit and environment of every reported run |
 | [Changelog](CHANGELOG.md) | changes per version, with the ones that change results marked |
@@ -103,8 +104,8 @@ balsel steps                                   # list the steps
 
 Runs resume: each finished step records its settings in
 `<output>/.balsel/<step>.json`, and a new run skips steps whose outputs exist
-and whose settings did not change. All options, with their defaults and
-comments, are in [`src/balsel/default_config.yml`](src/balsel/default_config.yml).
+and whose settings did not change. Every other setting has a default; see
+[Options](#options) below.
 
 On a SLURM cluster:
 
@@ -121,6 +122,30 @@ whole run takes about 3 hours; see the
 Before a run, check the assembly list: every assembly must be the same
 species as the reference, and near-identical strains or a dominant
 population distort the depth signal ([method](docs/method.md#5-known-limitations)).
+
+## Options
+
+Only `species`, `reference_genome`, `augustus_species` and `base_path` are required, and `assembly_list` is
+usually given too. Everything else has a default equal to the
+thesis settings, and a config lists only what it changes. The settings fall into these groups; each link
+goes to a section of the [parameter guide](docs/parameters.md), which explains the settings of a group
+together, because they act together (for example the flank depth cutoff and the allele group size both
+decide whether a region is kept).
+
+| group | what you can change | settings |
+|---|---|---|
+| [Run and input files](docs/parameters.md#1-run-and-input-files) | reference from NCBI or local FASTA + GFF3, your own assembly list, random seed | `reference_genome`, `reference_fasta`, `reference_gff`, `assembly_list`, `seed` |
+| [Reference annotation](docs/parameters.md#2-reference-annotation) | which GFF features and attributes are used, AUGUSTUS model and options | `augustus_species`, `annotation.*`, `augustus.*` |
+| [Alignment](docs/parameters.md#3-alignment) | minimap2 preset and threads | `alignment.*` |
+| [Depth and candidate genes](docs/parameters.md#4-depth-and-candidate-genes) | the depth window that marks a gene as a candidate, merging of nearby candidates | `depth.*`, `candidates.*` |
+| [Flanks and allele groups](docs/parameters.md#5-flanks-and-allele-groups) | flank length and depth, how many assemblies must align, how assemblies are grouped by allele | `flanks.*` |
+| [Sequences and clinker plots](docs/parameters.md#6-sequences-and-clinker-plots) | how many sequences per group are extracted and plotted, identity cutoffs | `extraction.*`, `clinker.*` |
+| [Idiomorph genes and InterPro](docs/parameters.md#7-idiomorph-genes-and-interpro) | InterProScan on or off, databases, options, workers | `interpro.*` |
+
+Most thresholds are fractions of the number of assemblies N, so the same config works for 11 or 100
+genomes; the [threshold table](docs/parameters.md#8-thresholds-in-numbers) shows the numbers. Changing a
+setting reruns only the steps that use it
+([table](docs/parameters.md#9-which-steps-rerun-after-a-change)).
 
 ## Main outputs
 

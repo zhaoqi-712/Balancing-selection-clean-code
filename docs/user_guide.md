@@ -86,7 +86,7 @@ the reference, and watch for a few BioProjects dominating the list.
 
 ### 2.2 Configuration
 
-Only four settings are required:
+Four settings are required, and `assembly_list` is usually given too:
 
 ```yaml
 species: aspergillus_fumigatus          # output folder name
@@ -118,6 +118,9 @@ the thesis. A config only lists what it changes, and unknown keys are rejected, 
 Relative paths are relative to the directory `balsel` is started from.
 
 `balsel check-config -c my.yml` validates a config and prints the complete settings.
+
+The table below lists every setting in one line. The [parameter guide](parameters.md) explains them in
+groups, with how related settings work together and what raising or lowering a value does.
 
 | setting | default | meaning |
 |---|---|---|
