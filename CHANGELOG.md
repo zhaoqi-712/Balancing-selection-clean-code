@@ -34,6 +34,9 @@ pipeline's output compared with the version before; each of them was approved be
   config that still sets it is rejected.
 
 ### Fixed
+- The reference annotation drawn in the clinker plots now uses `annotation.type_ref` and
+  `annotation.id_label_ref` instead of a fixed `mRNA` / `locus_tag`, so a local GFF3 works the same way.
+  Same output with the defaults.
 - `align`: `samtools sort` now writes to a fresh temporary folder and a `.part` file, removes leftovers of
   interrupted runs and checks the BAM with `samtools quickcheck`. Before, leftover temporary files from a
   killed job could make a later sort drop alignments while reporting success.
