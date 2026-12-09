@@ -4,13 +4,13 @@
 <rect x="9" y="8" width="300" height="334" rx="10" fill="#eef3fb" stroke="#3b7dd8" stroke-width="1.5"/>
 <text x="23" y="35" font-size="16" text-anchor="start" fill="#3b7dd8" font-weight="bold" >Prepare</text>
 <rect x="21" y="50" width="276" height="39" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-<text x="31" y="66" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">1 download</text>
+<text x="31" y="66" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">1. download</text>
 <text x="31" y="82" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >assemblies; reference genome + GFF3</text>
 <rect x="21" y="96" width="276" height="39" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-<text x="31" y="112" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">2 align</text>
-<text x="31" y="128" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >minimap2 (asm5), one BAM</text>
+<text x="31" y="112" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">2. align</text>
+<text x="31" y="128" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >minimap2, one BAM</text>
 <rect x="21" y="142" width="276" height="39" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-<text x="31" y="158" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">3 annotate_reference</text>
+<text x="31" y="158" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">3. annotate_reference</text>
 <text x="31" y="174" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >AUGUSTUS genes on the reference</text>
 <line x1="21" y1="282" x2="297" y2="282" stroke="#3b7dd8" stroke-opacity="0.4"/>
 <text x="23" y="300" font-size="12" text-anchor="start" fill="#24292f" font-weight="bold" >Output: BAM of all assemblies</text>
@@ -19,13 +19,13 @@
 <rect x="346" y="8" width="300" height="334" rx="10" fill="#fdf1e9" stroke="#e07b39" stroke-width="1.5"/>
 <text x="360" y="35" font-size="16" text-anchor="start" fill="#e07b39" font-weight="bold" >Detect</text>
 <rect x="358" y="50" width="276" height="39" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-<text x="368" y="66" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">4 depth</text>
-<text x="368" y="82" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >depth per gene; keep 0.2 N to 0.8 N</text>
+<text x="368" y="66" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">4. depth</text>
+<text x="368" y="82" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >depth per gene; keep lo·N to hi·N</text>
 <rect x="358" y="96" width="276" height="39" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-<text x="368" y="112" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">5 regions</text>
+<text x="368" y="112" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">5. regions</text>
 <text x="368" y="128" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >merge; flank and allele-group checks</text>
 <rect x="358" y="142" width="276" height="39" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-<text x="368" y="158" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">6 tables</text>
+<text x="368" y="158" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">6. tables</text>
 <text x="368" y="174" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >result tables, GO gene list</text>
 <line x1="358" y1="282" x2="634" y2="282" stroke="#e07b39" stroke-opacity="0.4"/>
 <text x="360" y="300" font-size="12" text-anchor="start" fill="#24292f" font-weight="bold" >Output: final_candidates.xlsx</text>
@@ -34,19 +34,19 @@
 <rect x="683" y="8" width="300" height="334" rx="10" fill="#f3eefa" stroke="#8e5cc2" stroke-width="1.5"/>
 <text x="697" y="35" font-size="16" text-anchor="start" fill="#8e5cc2" font-weight="bold" >Characterise</text>
 <rect x="695" y="50" width="276" height="39" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-<text x="705" y="66" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">7 sequences</text>
-<text x="705" y="82" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >region from 7 assemblies per group</text>
+<text x="705" y="66" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">7. sequences</text>
+<text x="705" y="82" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >region from m assemblies per group</text>
 <rect x="695" y="96" width="276" height="39" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-<text x="705" y="112" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">8 clinker_plots</text>
+<text x="705" y="112" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">8. clinker_plots</text>
 <text x="705" y="128" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >synteny plots of both groups</text>
 <rect x="695" y="142" width="276" height="39" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-<text x="705" y="158" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">9 interpro_sequences</text>
-<text x="705" y="174" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >region from 15 assemblies per group</text>
+<text x="705" y="158" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">9. interpro_sequences</text>
+<text x="705" y="174" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >region from s assemblies per group</text>
 <rect x="695" y="188" width="276" height="39" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-<text x="705" y="204" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">10 clinker_data</text>
+<text x="705" y="204" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">10. clinker_data</text>
 <text x="705" y="220" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >conserved anchor genes</text>
 <rect x="695" y="234" width="276" height="39" rx="6" fill="#ffffff" stroke="#d0d7de"/>
-<text x="705" y="250" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">11 interpro</text>
+<text x="705" y="250" font-size="13" text-anchor="start" fill="#24292f" font-weight="bold" font-family="Menlo, Consolas, monospace">11. interpro</text>
 <text x="705" y="266" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >Pfam domains of idiomorph genes</text>
 <line x1="695" y1="282" x2="971" y2="282" stroke="#8e5cc2" stroke-opacity="0.4"/>
 <text x="697" y="300" font-size="12" text-anchor="start" fill="#24292f" font-weight="bold" >Output: clinker HTML plots</text>

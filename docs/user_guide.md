@@ -80,7 +80,7 @@ python scripts/select_assemblies.py af_report.jsonl --n 49 \
 python scripts/select_assemblies.py --help     # all options
 ```
 
-Check the selection before running (see [method.md, section 5](method.md#5-known-limitations)): remove
+Check the selection before running (see [method.md, section 6](method.md#6-known-limitations)): remove
 near-identical strains (clones, serial isolates), look for assemblies that are much shorter or longer than
 the reference, and watch for a few BioProjects dominating the list.
 
@@ -119,47 +119,16 @@ Relative paths are relative to the directory `balsel` is started from.
 
 `balsel check-config -c my.yml` validates a config and prints the complete settings.
 
-The table below lists every setting in one line. The [parameter guide](parameters.md) explains them in
-groups, with how related settings work together and what raising or lowering a value does.
+Every setting, with its default, an example value and what raising or lowering it does, is in the
+[parameter guide](parameters.md), grouped by the pipeline stage that uses it. In short:
 
-| setting | default | meaning |
-|---|---|---|
-| `reference_fasta` / `reference_gff` | none | local reference genome and GFF3 annotation instead of a download |
-| `seed` | 42 | seed for the random draws of assemblies for clinker and InterPro |
-| `annotation.type_ref` | `mRNA` | GFF feature type used from the RefSeq annotation; the run stops if the GFF has none |
-| `annotation.type_augustus` | `transcript` | GFF feature type used from the AUGUSTUS annotation; the run stops if there is none |
-| `annotation.id_label_ref` | `locus_tag` | attribute that names a RefSeq gene; the run stops if no feature has it |
-| `annotation.protein_id_label` | `protein_id` | attribute of the reference CDS features that holds the protein ID |
-| `annotation.key_words` | none | optional words a kept GFF line must contain |
-| `alignment.minimap2_preset` | `asm5` | minimap2 preset (about 5 % divergence accepted) |
-| `alignment.minimap2_threads` | minimap2 default | threads for minimap2 (does not change results) |
-| `depth.lower_fraction` / `upper_fraction` | 0.2 / 0.8 | intermediate depth window, as a fraction of N |
-| `depth.merge_distance` | 2 | gap (bp) bridged when joining intermediate-depth bases |
-| `depth.min_region_length` | 200 | minimum length (bp) of an intermediate-depth stretch |
-| `candidates.min_gene_length` | 300 | minimum candidate gene length (bp) |
-| `candidates.min_overlap` | 100 | bases of the gene inside intermediate-depth stretches |
-| `candidates.merge_rank_distance` | 2 | candidate genes at most this many genes apart form one region |
-| `flanks.upstream_genes` / `downstream_genes` | 5 / 5 | flank genes on each side |
-| `flanks.min_depth_fraction` | 0.2 | mean depth of the flank genes must be ≥ this × N |
-| `flanks.depth_rule` | `either` | `either`: one side must reach `min_depth_fraction` (thesis code); `both`: both sides must |
-| `flanks.min_alignment_fraction` | 0.3 | assemblies with usable flanks on both sides ≥ this × N |
-| `flanks.min_group_fraction` | 0.1 | each allele group ≥ this × N (thesis code: `min_alignment_fraction` / 3) |
-| `flanks.max_interval_difference_pct` | 250 | allowed difference of the flank-to-flank distance from the reference (%) |
-| `flanks.min_read_length_fraction` | 0.9 | an alignment must span ≥ 90 % of the interval on the assembly |
-| `flanks.group_by` | `region` | reference allele group: `region` = one alignment covers the whole candidate region (thesis code); `coverage` = the assembly's alignments together cover ≥ `group_min_coverage` of it, so split alignments count |
-| `flanks.group_min_coverage` | 0.9 | coverage needed with `group_by: coverage` |
-| `extraction.extend` | 5000 | bp added on both sides of the extracted sequences |
-| `extraction.assemblies_visualization` | 7 | assemblies drawn per allele group for the clinker plots |
-| `extraction.assemblies_interpro` | 15 | assemblies per allele group in total for InterPro |
-| `clinker.identity_visualization` / `identity_data` | 0.3 / 0.01 | clinker identity cut-offs for plots and tables |
-| `interpro.enabled` | true | run steps 9-11: `interpro_sequences` (more assemblies + AUGUSTUS), `clinker_data` (pairwise clinker tables) and `interpro` (idiomorph genes between conserved anchors, InterProScan, `interpro_annotation.xlsx`); with `false` the run ends after the clinker plots |
-| `interpro.applications` | `[Pfam]` | InterProScan applications |
-| `interpro.workers` | 4 | parallel InterProScan runs, each up to about 15 GB (does not change results) |
-| `interpro.high_threshold` / `basic_threshold` / `ratio_threshold` | 0.85 / 0.4 / 0.6 | conserved-anchor rules for finding idiomorph genes |
-| `interpro.max_reference_gene_tries` | 4 | genes tried on each side to find a conserved anchor |
-| `interpro.extra_args` | `[--goterms]` | extra InterProScan options, e.g. `[--goterms, -dp]` (`-dp` skips the online lookup); `-f tsv -t p -i -appl -b` are set by `balsel` |
-| `augustus.parallel_reference_runs` | true | run the two reference AUGUSTUS runs at the same time |
-| `augustus.extra_args` | `[]` | extra AUGUSTUS options for every run, e.g. `[--genemodel=complete]`; `--species` and `--gff3` are set by `balsel` |
+- [run and input files](parameters.md#1-run-and-input-files): reference from NCBI or local files, assembly list, seed;
+- [reference annotation](parameters.md#2-reference-annotation): GFF feature types and attributes, AUGUSTUS options;
+- [alignment](parameters.md#3-alignment): minimap2 preset and threads;
+- [depth and candidate genes](parameters.md#4-depth-and-candidate-genes): depth window lo·N to hi·N, gene length, merging;
+- [flanks and allele groups](parameters.md#5-flanks-and-allele-groups): k flank genes, flank depth f·N, grouping rule, group size g·N;
+- [sequences and clinker plots](parameters.md#6-sequences-and-clinker-plots): m and s assemblies per group, identity cut-offs;
+- [idiomorph genes and InterPro](parameters.md#7-idiomorph-genes-and-interpro): anchor rules, databases, InterProScan options.
 
 ## 3. Run
 
@@ -291,7 +260,7 @@ Reasons in `dropped_candidate_regions.tsv`:
 | `no '<type>' features ...; check annotation.type_ref` | the GFF has no features of that type; the message lists the types it has |
 | `none of the ... features has a '<attribute>' attribute` | `annotation.id_label_ref` does not exist in the RefSeq GFF; pick an attribute from its 9th column |
 | InterProScan "Lookup version check failed" | harmless: the online lookup service runs another version, so the local analysis is used |
-| very many candidate regions | usually population structure or misassigned assemblies, see [method.md](method.md#5-known-limitations) |
+| very many candidate regions | usually population structure or misassigned assemblies, see [method.md](method.md#6-known-limitations) |
 
 ## 6. Tests
 

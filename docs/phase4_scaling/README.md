@@ -69,7 +69,7 @@ median 93.2 %, lowest 91.4 %, except one assembly:
   ("DHU_Fsp_f2_v1") and GC content (47.3 % against about 49.2 %) suggest a mislabelled *Fusarium*. NCBI
   reports no ANI check for these records, so the selection script could not catch it. Zhaoqi Leng decided to keep
   it (one assembly has little effect; it only raises N by one). A coverage or ANI check before a run is
-  listed in [method.md](../method.md#5-known-limitations).
+  listed in [method.md](../method.md#6-known-limitations).
 
 No sign of population structure driving the results (24-26 regions, against 724 in *N. crassa*), even though
 three BioProjects contribute 68 of the 100 assemblies.

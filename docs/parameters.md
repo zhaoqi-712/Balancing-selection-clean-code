@@ -9,6 +9,37 @@ A run config only lists what it changes; everything else comes from
 [`src/balsel/default_config.yml`](../src/balsel/default_config.yml). Unknown keys are rejected.
 `balsel check-config -c my.yml` prints the complete settings of a run.
 
+Each table has an example value for every setting; letters in bold (**lo**, **k**, ...) are the symbols
+used in the [method](method.md#2-notation) and the figures. Settings with a dot are nested in YAML. A run
+config that changes a few settings of several groups looks like this:
+
+```yaml
+species: neurospora_crassa
+reference_genome: GCF_000182925.2        # downloaded with its GFF3
+augustus_species: neurospora_crassa
+base_path: /scratch/me/balsel
+assembly_list: data/accessions/neurospora_crassa.txt
+seed: 7
+
+annotation:
+  id_label_ref: locus_tag
+alignment:
+  minimap2_preset: asm10                 # more divergent species
+depth:
+  lower_fraction: 0.3                    # lo
+  upper_fraction: 0.7                    # hi
+flanks:
+  upstream_genes: 3                      # k
+  downstream_genes: 3
+  group_by: coverage
+  group_min_coverage: 0.8                # c
+extraction:
+  assemblies_visualization: 5            # m
+interpro:
+  extra_args: [--goterms, -dp]           # no online lookup on compute nodes
+  workers: 2
+```
+
 **Contents**
 
 1. [Run and input files](#1-run-and-input-files): `species`, `base_path`, `reference_genome`, `reference_fasta`, `reference_gff`, `assembly_list`, `seed`
@@ -28,15 +59,15 @@ A run config only lists what it changes; everything else comes from
 The pipeline compares N genome assemblies of one species with one reference genome. These settings say
 which genomes, where the results go, and how the random draws are made.
 
-| setting | default | meaning |
-|---|---|---|
-| `species` | required | name of the run; the output folder is `<base_path>/<species>/` and result files start with it |
-| `base_path` | required | folder for all outputs |
-| `reference_genome` | required | RefSeq accession of the reference (`GCF_...`), downloaded with its GFF3 annotation; with local files only a short name |
-| `reference_fasta` | none | local reference genome FASTA |
-| `reference_gff` | none | local GFF3 annotation of `reference_fasta` |
-| `assembly_list` | `<base_path>/genome_accessions/<species>.txt` | text file with one NCBI assembly accession per line |
-| `seed` | 42 | random seed for drawing assemblies for the clinker plots and InterPro |
+| setting | default | meaning | example |
+|---|---|---|---|
+| `species` | required | name of the run; the output folder is `<base_path>/<species>/` and result files start with it | `neurospora_crassa` |
+| `base_path` | required | folder for all outputs | `/scratch/me/balsel` |
+| `reference_genome` | required | RefSeq accession of the reference (`GCF_...`), downloaded with its GFF3 annotation; with local files only a short name | `GCF_000002655.1`; with local files `af293_v2` |
+| `reference_fasta` | none | local reference genome FASTA | `/data/ref/af293.fna` |
+| `reference_gff` | none | local GFF3 annotation of `reference_fasta` | `/data/ref/af293.gff3` |
+| `assembly_list` | `<base_path>/genome_accessions/<species>.txt` | text file with one NCBI assembly accession per line | `data/accessions/aspergillus_fumigatus_n50.txt` |
+| `seed` | 42 | random seed for drawing assemblies for the clinker plots and InterPro | `7` |
 
 **Reference: download or local files.** Give either a RefSeq accession in `reference_genome`, which is
 downloaded with NCBI `datasets`, or both `reference_fasta` and `reference_gff`. With local files,
@@ -64,16 +95,16 @@ not which regions are found.
 of the analysis: depth per gene, candidate genes and flank genes all use them. The reference GFF3 (RefSeq or
 your own) gives the gene names and protein IDs in the result tables and the GO input list.
 
-| setting | default | meaning |
-|---|---|---|
-| `augustus_species` | required | AUGUSTUS gene model (`augustus --species=help` lists them); used for the reference and for every extracted sequence |
-| `augustus.extra_args` | `[]` | extra AUGUSTUS options for every run, e.g. `[--genemodel=complete]` |
-| `augustus.parallel_reference_runs` | true | run the two reference predictions (GFF and GFF3 output) at the same time; no effect on results |
-| `annotation.type_ref` | `mRNA` | feature type (3rd GFF column) that counts as a gene in the reference GFF |
-| `annotation.id_label_ref` | `locus_tag` | attribute that names a reference gene, e.g. `AFUA_1G00100` |
-| `annotation.protein_id_label` | `protein_id` | attribute of the reference CDS features that holds the protein ID |
-| `annotation.type_augustus` | `transcript` | feature type that counts as a gene in the AUGUSTUS output |
-| `annotation.key_words` | none | list of words that a GFF line must all contain to be kept, for both annotations |
+| setting | default | meaning | example |
+|---|---|---|---|
+| `augustus_species` | required | AUGUSTUS gene model (`augustus --species=help` lists them); used for the reference and for every extracted sequence | `aspergillus_fumigatus`, `neurospora_crassa` |
+| `augustus.extra_args` | `[]` | extra AUGUSTUS options for every run, e.g. `[--genemodel=complete]` | `[--genemodel=complete]` |
+| `augustus.parallel_reference_runs` | true | run the two reference predictions (GFF and GFF3 output) at the same time; no effect on results | `false` |
+| `annotation.type_ref` | `mRNA` | feature type (3rd GFF column) that counts as a gene in the reference GFF | `transcript` (a non-NCBI GFF3) |
+| `annotation.id_label_ref` | `locus_tag` | attribute that names a reference gene, e.g. `AFUA_1G00100` | `ID` or `Name` |
+| `annotation.protein_id_label` | `protein_id` | attribute of the reference CDS features that holds the protein ID | `Name` |
+| `annotation.type_augustus` | `transcript` | feature type that counts as a gene in the AUGUSTUS output | `transcript` |
+| `annotation.key_words` | none | list of words that a GFF line must all contain to be kept, for both annotations | `[NC_007194.1]` (only lines of that chromosome) |
 
 **How they fit together.** `type_ref`, `id_label_ref` and `protein_id_label` must match your GFF. The
 defaults fit NCBI RefSeq annotations. For another annotation, look at its 3rd and 9th columns: for
@@ -98,10 +129,10 @@ Every assembly is aligned to the reference with minimap2, and all alignments go 
 Secondary alignments are never written (`--secondary=no`), so each assembly adds at most one to the
 depth at a base.
 
-| setting | default | meaning |
-|---|---|---|
-| `alignment.minimap2_preset` | `asm5` | minimap2 preset: `asm5` accepts about 5 % sequence divergence, `asm10` about 10 %, `asm20` about 20 % |
-| `alignment.minimap2_threads` | minimap2 default (3) | threads for minimap2; no effect on results |
+| setting | default | meaning | example |
+|---|---|---|---|
+| `alignment.minimap2_preset` | `asm5` | minimap2 preset: `asm5` accepts about 5 % sequence divergence, `asm10` about 10 %, `asm20` about 20 % | `asm10` |
+| `alignment.minimap2_threads` | minimap2 default (3) | threads for minimap2; no effect on results | `8` |
 
 **Preset.** This decides what "does not align" means, which is the signal the method looks for. With
 `asm5` an allele that differs by more than about 5 % no longer aligns and lowers the depth. A looser preset
@@ -118,15 +149,15 @@ base with an intermediate depth, aligned in some assemblies but not in others, i
 bases are joined into stretches, and AUGUSTUS genes that overlap them are candidate genes. Neighbouring
 candidate genes are merged into candidate regions.
 
-| setting | default | meaning |
-|---|---|---|
-| `depth.lower_fraction` | 0.2 | lower end of the intermediate depth window, as a fraction of N |
-| `depth.upper_fraction` | 0.8 | upper end of the window |
-| `depth.merge_distance` | 2 | bases of intermediate depth at most this many bp apart are joined (`bedtools merge -d`) |
-| `depth.min_region_length` | 200 | a joined stretch must be longer than this (bp) |
-| `candidates.min_gene_length` | 300 | a candidate gene must be longer than this (bp) |
-| `candidates.min_overlap` | 100 | at least this many bases of the gene lie in intermediate-depth stretches |
-| `candidates.merge_rank_distance` | 2 | candidate genes at most this many positions apart in the gene order form one region |
+| setting | default | meaning | example |
+|---|---|---|---|
+| `depth.lower_fraction` | 0.2 | lower end of the intermediate depth window, as a fraction of N (**lo**) | `0.3` |
+| `depth.upper_fraction` | 0.8 | upper end of the window (**hi**) | `0.7` |
+| `depth.merge_distance` | 2 | bases of intermediate depth at most this many bp apart are joined (`bedtools merge -d`) | `10` |
+| `depth.min_region_length` | 200 | a joined stretch must be longer than this (bp) | `500` |
+| `candidates.min_gene_length` | 300 | a candidate gene must be longer than this (bp) | `500` |
+| `candidates.min_overlap` | 100 | at least this many bases of the gene lie in intermediate-depth stretches | `200` |
+| `candidates.merge_rank_distance` | 2 | candidate genes at most this many positions apart in the gene order form one region | `1` |
 
 **Depth window.** A base is in the window when 0.2 N ≤ depth ≤ 0.8 N, and a gene is a candidate when the
 mean depth over its bases inside the stretches is strictly between 0.2 N and 0.8 N. The window is the
@@ -158,17 +189,17 @@ into a reference allele group and a divergent allele group, and keeps the region
 large enough. Every region that fails is listed with the reason in
 `results/dropped_candidate_regions.tsv`.
 
-| setting | default | meaning |
-|---|---|---|
-| `flanks.upstream_genes` / `downstream_genes` | 5 / 5 | flank genes on each side of the region |
-| `flanks.min_depth_fraction` | 0.2 | mean depth of the flank genes must be at least this × N |
-| `flanks.depth_rule` | `either` | `either`: one side must reach it; `both`: both sides must |
-| `flanks.group_by` | `region` | how the reference allele group is defined (below) |
-| `flanks.group_min_coverage` | 0.9 | coverage needed with `group_by: coverage` |
-| `flanks.min_read_length_fraction` | 0.9 | an alignment over an interval must span at least 90 % of the interval's length on the assembly |
-| `flanks.max_interval_difference_pct` | 250 | the distance between an assembly's two anchor genes may differ from the reference distance by less than this (%) |
-| `flanks.min_alignment_fraction` | 0.3 | at least this × N assemblies must have usable anchors on both sides |
-| `flanks.min_group_fraction` | 0.1 | each allele group must have at least this × N assemblies |
+| setting | default | meaning | example |
+|---|---|---|---|
+| `flanks.upstream_genes` / `downstream_genes` | 5 / 5 | flank genes on each side of the region (**k**) | `3` / `3` |
+| `flanks.min_depth_fraction` | 0.2 | mean depth of the flank genes must be at least this × N (**f**) | `0.3` |
+| `flanks.depth_rule` | `either` | `either`: one side must reach it; `both`: both sides must | `both` |
+| `flanks.group_by` | `region` | how the reference allele group is defined (below) | `coverage` |
+| `flanks.group_min_coverage` | 0.9 | coverage needed with `group_by: coverage` (**c**) | `0.8` |
+| `flanks.min_read_length_fraction` | 0.9 | an alignment over an interval must span at least this fraction of the interval's length on the assembly (**r**) | `0.8` |
+| `flanks.max_interval_difference_pct` | 250 | the distance between an assembly's two anchor genes may differ from the reference distance by less than this (%) | `100` |
+| `flanks.min_alignment_fraction` | 0.3 | at least this × N assemblies must have usable anchors on both sides (**a**) | `0.4` |
+| `flanks.min_group_fraction` | 0.1 | each allele group must have at least this × N assemblies (**g**) | `0.05` |
 
 The checks run in this order:
 
@@ -212,13 +243,13 @@ For each kept region, the sequence between the two anchors (plus a margin) is ex
 sample of assemblies of each group and from the reference, annotated with AUGUSTUS and drawn with clinker,
 which links similar genes between the sequences.
 
-| setting | default | meaning |
-|---|---|---|
-| `extraction.extend` | 5000 | bp added on both sides of the anchor-to-anchor sequence |
-| `extraction.assemblies_visualization` | 7 | assemblies drawn per allele group for the plots |
-| `extraction.assemblies_interpro` | 15 | assemblies per allele group in total for InterPro (the 7 above plus up to 8 more) |
-| `clinker.identity_visualization` | 0.3 | clinker `-i` for the plots: gene pairs below this protein identity are not linked |
-| `clinker.identity_data` | 0.01 | clinker `-i` for the comparison tables used in section 7 |
+| setting | default | meaning | example |
+|---|---|---|---|
+| `extraction.extend` | 5000 | bp added on both sides of the anchor-to-anchor sequence (**e**) | `10000` |
+| `extraction.assemblies_visualization` | 7 | assemblies drawn per allele group for the plots (**m**) | `5` |
+| `extraction.assemblies_interpro` | 15 | assemblies per allele group in total for InterPro: the m above plus up to s − m more (**s**) | `20` |
+| `clinker.identity_visualization` | 0.3 | clinker `-i` for the plots: gene pairs below this protein identity are not linked | `0.5` |
+| `clinker.identity_data` | 0.01 | clinker `-i` for the comparison tables used in section 7 | `0.05` |
 
 **Sample sizes.** More assemblies per group give a fuller picture but larger, slower plots; the run time
 of these steps grows with the number of kept regions × the sample size, not with N. When a group has fewer
@@ -240,16 +271,16 @@ The idiomorph is the part of the region that differs between the groups. For eac
 the nearest conserved gene on each side (the conserved anchors), takes the genes between them in every
 sampled assembly as idiomorph genes, and annotates their proteins with InterProScan.
 
-| setting | default | meaning |
-|---|---|---|
-| `interpro.enabled` | true | run steps 9-11 (more sequences, clinker tables, InterPro); with `false` the run ends after the clinker plots |
-| `interpro.high_threshold` | 0.85 | protein identity at which a flank gene counts as conserved in an assembly |
-| `interpro.ratio_threshold` | 0.6 | fraction of the assemblies of each group in which the gene must be conserved |
-| `interpro.max_reference_gene_tries` | 4 | genes tried on each side, moving outwards, before giving up |
-| `interpro.basic_threshold` | 0.4 | minimum identity for finding the anchor's matching gene in each assembly |
-| `interpro.applications` | `[Pfam]` | InterProScan member databases |
-| `interpro.extra_args` | `[--goterms]` | extra InterProScan options, e.g. `[--goterms, -dp]` |
-| `interpro.workers` | 4 | InterProScan runs at the same time, each needs up to about 15 GB; no effect on results |
+| setting | default | meaning | example |
+|---|---|---|---|
+| `interpro.enabled` | true | run steps 9-11 (more sequences, clinker tables, InterPro); with `false` the run ends after the clinker plots | `false` |
+| `interpro.high_threshold` | 0.85 | protein identity at which a flank gene counts as conserved in an assembly | `0.9` |
+| `interpro.ratio_threshold` | 0.6 | fraction of the assemblies of each group in which the gene must be conserved | `0.5` |
+| `interpro.max_reference_gene_tries` | 4 | genes tried on each side, moving outwards, before giving up | `6` |
+| `interpro.basic_threshold` | 0.4 | minimum identity for finding the anchor's matching gene in each assembly | `0.3` |
+| `interpro.applications` | `[Pfam]` | InterProScan member databases | `[Pfam, SMART]` |
+| `interpro.extra_args` | `[--goterms]` | extra InterProScan options, e.g. `[--goterms, -dp]` | `[--goterms, -dp]` |
+| `interpro.workers` | 4 | InterProScan runs at the same time, each needs up to about 15 GB; no effect on results | `2` |
 
 **Finding the conserved anchors.** Starting with the reference gene next to the region and moving
 outwards, `balsel` takes the first gene whose best clinker match has identity ≥ `high_threshold` in at

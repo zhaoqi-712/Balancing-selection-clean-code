@@ -10,8 +10,9 @@ only part of the strains align to, between flanking genes that all strains share
 
 <p align="center">
   <img src="docs/img/concept.svg" width="860"
-       alt="Reference genes with 5 flank genes on each side of a candidate region. Strains of the reference allele group align over the whole region; strains of the divergent allele group align only at the flanks. The alignment depth drops from N to an intermediate value (between 0.2 N and 0.8 N) over the candidate region.">
-  <br><em>The signal: conserved flanks, and a middle part that only some strains align to.</em>
+       alt="Reference genes with k flank genes on each side of a candidate region. Strains of the reference allele group align over the whole region; strains of the divergent allele group align only at the flanks. The alignment depth drops from N to an intermediate value (between lo·N and hi·N) over the candidate region.">
+  <br><em>The signal: conserved flanks, and a middle part that only some strains align to. N: number of assemblies;
+  k: flank genes per side; lo·N to hi·N: intermediate depth window (defaults 5, 0.2, 0.8).</em>
 </p>
 
 This repository is the cleaned-up, tested version of the pipeline from the MSc thesis
@@ -36,14 +37,23 @@ the documented fixes ([phase 3 report](docs/phase3_refactor/README.md)).
        alt="Eleven steps in three stages. Prepare: download, align, annotate_reference. Detect: depth, regions, tables. Characterise: sequences, clinker_plots, interpro_sequences, clinker_data, interpro.">
 </p>
 
-N is the number of assemblies in the list. The thresholds below are the defaults; all of them can be
-changed ([Options](#options)).
+Letters stand for values you can set; the numbers in brackets are the defaults (thesis settings). The full
+list of letters is in the [method](docs/method.md#2-notation).
+
+| symbol | meaning | default |
+|---|---|---|
+| *N* | number of assemblies in your list | – |
+| *lo*, *hi* | intermediate depth window, as fractions of N | 0.2, 0.8 |
+| *k* | flank genes on each side of a region | 5 |
+| *f* | minimum mean flank depth, as a fraction of N | 0.2 |
+| *g* | minimum size of each allele group, as a fraction of N | 0.1 |
+| *m*, *s* | assemblies drawn per allele group for the clinker plots and for InterPro | 7, 15 |
 
 | stage | what happens |
 |---|---|
-| **Prepare** | The assemblies and the reference (genome and GFF3) are downloaded from NCBI, or the reference is taken from local files. Every assembly is aligned to the reference with minimap2 (`asm5`). AUGUSTUS predicts the reference genes, which are the units of the analysis. |
-| **Detect** | `depth`: a gene is a **candidate** when its mean depth lies between 0.2 N and 0.8 N (and it is longer than 300 bp). `regions`: neighbouring candidates are merged into regions, and a region is **kept** when its 5 upstream and 5 downstream flank genes are aligned in enough strains (mean depth at least 0.2 N on one side) and the strains fall into two allele groups, each with at least 0.1 N strains. Every dropped region is listed with the reason. `tables`: the result tables. |
-| **Characterise** | For each kept region, the sequence is extracted from a sample of strains of each allele group, annotated with AUGUSTUS and compared with clinker (synteny plots). The genes between conserved anchor genes are the idiomorph genes; their protein domains are annotated with InterProScan (Pfam). |
+| **Prepare** | The assemblies and the reference (genome and GFF3) are downloaded from NCBI, or the reference is taken from local files. Every assembly is aligned to the reference with minimap2. AUGUSTUS predicts the reference genes, which are the units of the analysis. |
+| **Detect** | `depth`: a gene is a **candidate** when its mean depth lies between *lo*·*N* and *hi*·*N* (and it is long enough). `regions`: neighbouring candidates are merged into regions. A region is **kept** when its *k* upstream and *k* downstream flank genes are aligned in enough strains (mean depth at least *f*·*N* on one side) and the strains fall into two allele groups of at least *g*·*N* each. Every dropped region is listed with the reason. `tables`: the result tables. |
+| **Characterise** | For each kept region, the sequence is extracted from *m* randomly drawn strains of each allele group, annotated with AUGUSTUS and compared with clinker (synteny plots). In a larger sample (*s* per group), the genes between conserved anchor genes are the idiomorph genes; their protein domains are annotated with InterProScan (Pfam). |
 
 The exact rules, with every threshold and its code location, are in the [method](docs/method.md).
 
@@ -98,7 +108,7 @@ are in `envs/*.lock.yml`.
 as the reference. You choose the strains; [`scripts/select_assemblies.py`](docs/user_guide.md#21-assembly-list)
 can draft a list from NCBI metadata for you to check. N, the number of lines, sets every depth threshold,
 so remove near-identical strains and avoid letting one population dominate
-([why](docs/method.md#5-known-limitations)).
+([why](docs/method.md#6-known-limitations)).
 
 **2. Write a config** (YAML). Only these settings are needed:
 
@@ -188,8 +198,8 @@ rows of each region; `dropped_candidate_regions.tsv` explains why a region you e
 
 | page | read it for |
 |---|---|
-| [User guide](docs/user_guide.md) | installation, configuration reference, running, resume, SLURM, outputs, troubleshooting |
-| [Parameters](docs/parameters.md) | every setting, grouped by pipeline stage, with how related settings work together |
+| [User guide](docs/user_guide.md) | installation, preparing a run, running, resume, SLURM, outputs, troubleshooting |
+| [Parameters](docs/parameters.md) | every setting with its default and an example, grouped by pipeline stage, with how related settings work together |
 | [Method](docs/method.md) | what is computed, with every rule and threshold, known limitations, changes from the thesis code |
 | [Reproducing the runs](docs/reproducing.md) | the exact config, assembly list, commit and environment of every reported run |
 | [Changelog](CHANGELOG.md) | changes per version, with the ones that change results marked |

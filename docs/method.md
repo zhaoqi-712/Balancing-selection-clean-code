@@ -22,67 +22,91 @@ unalignable in others, and neither allele group rare.**
   <img src="img/concept.svg" width="860" alt="Reference genes with 5 flank genes on each side of a candidate region; the reference allele group aligns over the region, the divergent allele group only at the flanks; depth drops to between 0.2 N and 0.8 N over the region.">
 </p>
 
-## 2. Candidate genes and regions
+## 2. Notation
 
-N is the number of assemblies in the list (the reference's own GenBank copy counts if it is in the list).
+The rules below use letters for the values you can set, so that a number in the text never looks like a
+fixed part of the method. The defaults are the settings of the thesis.
 
-1. **Alignment.** Every assembly is aligned to the reference with minimap2 `asm5` (about 5 % sequence
-   divergence accepted). All alignments go into one BAM file.
+| symbol | meaning | setting | default |
+|---|---|---|---|
+| *N* | number of assemblies in the list (the reference's own GenBank copy counts if it is in the list) | lines of `assembly_list` | – |
+| *lo*, *hi* | lower and upper end of the intermediate depth window, as fractions of N | `depth.lower_fraction`, `depth.upper_fraction` | 0.2, 0.8 |
+| *k* | flank genes on each side of a region | `flanks.upstream_genes`, `flanks.downstream_genes` | 5, 5 |
+| *f* | minimum mean flank depth, as a fraction of N | `flanks.min_depth_fraction` | 0.2 |
+| *r* | minimum aligned length of one alignment, as a fraction of the interval it covers | `flanks.min_read_length_fraction` | 0.9 |
+| *c* | minimum combined coverage for the reference group with `group_by: coverage` | `flanks.group_min_coverage` | 0.9 |
+| *a* | minimum number of assemblies with usable anchors, as a fraction of N | `flanks.min_alignment_fraction` | 0.3 |
+| *g* | minimum size of each allele group, as a fraction of N | `flanks.min_group_fraction` | 0.1 |
+| *e* | sequence added on each side of the anchors when a region is extracted | `extraction.extend` | 5000 bp |
+| *m* | assemblies drawn per allele group for the clinker plots | `extraction.assemblies_visualization` | 7 |
+| *s* | assemblies drawn per allele group for the InterPro analysis | `extraction.assemblies_interpro` | 15 |
+
+Other values are named by their setting, with the default in brackets. Why each default was chosen, and
+what happens when you change it, is in the [parameter guide](parameters.md).
+
+## 3. Candidate genes and regions
+
+1. **Alignment.** Every assembly is aligned to the reference with minimap2 (preset
+   `alignment.minimap2_preset` [asm5], which accepts about 5 % sequence divergence). All alignments go
+   into one BAM file.
 2. **Depth.** `bedtools genomecov -d` gives the number of aligned assemblies at every reference base.
    A base counts whatever the alignment looks like: partial and split alignments add depth too.
-3. **Intermediate-depth stretches.** Bases with 0.2 N ≤ depth ≤ 0.8 N are joined when they are at most
-   2 bp apart; stretches longer than 200 bp are kept.
+3. **Intermediate-depth stretches.** Bases with *lo*·*N* ≤ depth ≤ *hi*·*N* are joined when they are at most
+   `depth.merge_distance` [2] bp apart; stretches longer than `depth.min_region_length` [200] bp are kept.
 4. **Gene annotation.** The reference is annotated with AUGUSTUS; these gene models are the units of the
    analysis. RefSeq genes are used for the result tables and GO lists.
-5. **Candidate genes.** An AUGUSTUS gene is a candidate when it is longer than 300 bp, at least 100 of its
-   bases lie in intermediate-depth stretches, and the mean depth over those bases is strictly between
-   0.2 N and 0.8 N.
+5. **Candidate genes.** An AUGUSTUS gene is a candidate when it is longer than
+   `candidates.min_gene_length` [300] bp, at least `candidates.min_overlap` [100] of its bases lie in
+   intermediate-depth stretches, and the mean depth over those bases is strictly between *lo*·*N* and *hi*·*N*.
 6. **Candidate regions.** Candidate genes on the same sequence whose positions in the gene order differ by
-   at most 2 (adjacent, or one gene in between) are merged into one region, named
-   `<first gene>-<last gene>`.
+   at most `candidates.merge_rank_distance` [2] (with 2: adjacent, or one gene in between) are merged into
+   one region, named `<first gene>-<last gene>`.
 
-## 3. Flank and allele-group checks
+## 4. Flank and allele-group checks
 
 For each region (code: `positions.analyze_candidates`):
 
-1. **Flank window.** The 5 genes upstream and the 5 genes downstream of the region. A region with no flank
+1. **Flank window.** The *k* genes upstream and the *k* genes downstream of the region. A region with no flank
    gene on one side is dropped (`at sequence end`).
 2. **Flank depth.** The mean depth of the flank genes on one side, taken over the flank genes that exist,
-   must be at least 0.2 N on at least one side (`flank depth`; settings `flanks.min_depth_fraction` and
-   `flanks.depth_rule`).
+   must be at least *f*·*N* on at least one side (`flank depth`); with `flanks.depth_rule: both` on both sides.
 3. **Allele groups.** An assembly belongs to the **reference group** when one single alignment covers the
-   whole region and spans at least 90 % of its length on the assembly. All other assemblies form the
-   **divergent group**. With `flanks.group_by: coverage` an assembly is in the reference group when its
-   alignments together cover at least 90 % (`flanks.group_min_coverage`) of the region, so an alignment
-   split by an indel or a contig break still counts (see "Long merged regions" below).
+   whole region and its aligned length on the assembly is at least *r* times the region length. All other
+   assemblies form the **divergent group**. With `flanks.group_by: coverage` an assembly is in the
+   reference group when its alignments together cover at least a fraction *c* of the region, so an
+   alignment split by an indel or a contig break still counts (see "Long merged regions" below).
 
    <img src="img/grouping.svg" width="820" alt="Three assemblies under the two grouping rules: A, one alignment over the whole region, is in the reference group under both; B, two alignment pieces covering 96 %, is divergent under region and reference under coverage; C, not aligned in the region, is divergent under both.">
 
 4. **Anchors.** For each assembly, the outermost upstream and outermost downstream flank gene that one of
-   its alignments fully covers are its anchors. The anchors must lie on the same contig, and the distance
-   between them must differ from the reference distance by less than 250 %. Assemblies that fail are not
+   its alignments fully covers (with aligned length at least *r* times the gene) are its anchors. The
+   anchors must lie on the same contig, and the distance between them must differ from the reference
+   distance by less than `flanks.max_interval_difference_pct` [250] %. Assemblies that fail are not
    counted.
 5. **Group sizes.** The region is kept when both groups have at least one assembly (`empty allele group`),
-   at least 0.3 N assemblies have anchors (`too few assemblies`), and each group has at least 0.1 N
-   assemblies (`small allele group`; setting `flanks.min_group_fraction`).
+   at least *a*·*N* assemblies have anchors (`too few assemblies`), and each group has at least *g*·*N*
+   assemblies (`small allele group`).
 
 Every dropped region is written to `results/dropped_candidate_regions.tsv` with its reason and numbers.
 
-## 4. Sequences, clinker and InterPro
+## 5. Sequences, clinker and InterPro
 
 For each kept region:
 
-1. Using the anchor coordinates, the region plus 5 kb on each side is extracted from up to 7 randomly drawn
-   assemblies per group (seed 42) and from the reference, and annotated with AUGUSTUS.
-2. clinker draws the gene order of these sequences (`results/clinker_results/`).
-3. Up to 15 assemblies per group in total are compared with clinker at a low identity cut-off. Starting
-   next to the region and moving outwards, the first reference gene with an identity of at least 0.85 in
-   at least 60 % of the assemblies of both groups is the conserved anchor on that side (up to 4 genes are
-   tried per side). The genes between the two anchors in each assembly are the idiomorph genes.
-4. Their proteins are annotated with InterProScan (Pfam), and the domains are tabulated per region and
-   allele group (`results/interpro_annotation.xlsx`).
+1. Using the anchor coordinates, the region plus *e* on each side is extracted from up to *m* randomly drawn
+   assemblies per group (random seed `seed` [42]) and from the reference, and annotated with AUGUSTUS.
+2. clinker draws the gene order of these sequences (`results/clinker_results/`), linking genes with a
+   protein identity of at least `clinker.identity_visualization` [0.3].
+3. Up to *s* assemblies per group in total are compared with clinker at the identity cut-off
+   `clinker.identity_data` [0.01]. Starting next to the region and moving outwards, the first reference
+   gene with an identity of at least `interpro.high_threshold` [0.85] in at least a fraction
+   `interpro.ratio_threshold` [0.6] of the assemblies of both groups is the conserved anchor on that side;
+   up to `interpro.max_reference_gene_tries` [4] genes are tried per side. The genes between the two
+   anchors in each assembly are the idiomorph genes.
+4. Their proteins are annotated with InterProScan (databases `interpro.applications` [Pfam]), and the
+   domains are tabulated per region and allele group (`results/interpro_annotation.xlsx`).
 
-## 5. Known limitations
+## 6. Known limitations
 
 From the thesis:
 
@@ -110,7 +134,7 @@ Found in this project:
 - **Small N.** With N = 10 one assembly per group is enough to pass the group-size check, so results are
   noisy. The thesis found 75-80 % sensitivity with about 30 genomes and 80-90 % with more than 100.
 
-## 6. Open questions
+## 7. Open questions
 
 Recorded for later decisions; nothing in the code depends on them yet.
 
@@ -120,7 +144,7 @@ Recorded for later decisions; nothing in the code depends on them yet.
   the depth of a reference gene or create intermediate depth in gene families. A `depth.min_mapq` setting
   (default 0, the current behaviour) was discussed on 2026-12-09 and postponed by Zhaoqi Leng.
 
-## 7. Changes from the thesis code
+## 8. Changes from the thesis code
 
 `balsel` reproduces the thesis code's outputs file by file on the 10-genome *A. fumigatus* test set, except
 for these fixes, each approved before it was made. Details and evidence are in
