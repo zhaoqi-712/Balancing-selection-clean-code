@@ -376,6 +376,21 @@ With the defaults at *N* = 11 one group of 2 assemblies is enough, so results fr
 
 ---
 
+## 8a. Insertions
+
+`insertions.enabled` (default false) adds the insertion analysis ([method, 4a](method.md#4a-insertions-relative-to-the-reference-optional));
+its results go to `<base_path>/<species>/insertions/`. It uses the depth window (`depth.lower_fraction`,
+`depth.upper_fraction`) on the number of reference assemblies at a site, and all `flanks.*`, `extraction.*`,
+`clinker.*` and `interpro.*` settings as the depth analysis does. Turning it on in a finished run adds the
+insertion steps; the depth steps are not redone.
+
+| setting | default | meaning |
+|---|---|---|
+| `insertions.min_length` | 200 | an insertion counts when it adds at least this many bp to an assembly. Lower values pick up small indels and short transposon fragments. |
+| `insertions.breakpoint_window` | 50 | breakpoints of different assemblies within this distance are one site; also the largest reference gap or overlap between two alignments of one contig at an insertion, and how far past the site a reference assembly's alignment must reach. |
+
+---
+
 ## 9. Which steps rerun after a change
 
 Each finished step stores a fingerprint of the settings it uses. When a setting changes, the first step
@@ -392,6 +407,7 @@ that uses it reruns, and so do all steps after it.
 | `clinker.identity_visualization` | `clinker_plots` |
 | `clinker.identity_data` | `clinker_data` |
 | `interpro.*` except `workers` | `interpro` |
+| `insertions.min_length`, `insertions.breakpoint_window` | `insertion_sites` |
 | `alignment.minimap2_threads`, `interpro.workers`, `augustus.parallel_reference_runs`, `augustus.workers` | nothing (no effect on results) |
 
 `base_path` is where the run lives: a new `base_path` starts a new run. The fingerprint covers settings,

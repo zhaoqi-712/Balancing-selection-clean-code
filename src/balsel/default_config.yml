@@ -63,6 +63,17 @@ flanks:
                                 # >= group_min_coverage of it (split alignments count)
   group_min_coverage: 0.9       # used with group_by: coverage
 
+# --- insertions relative to the reference (optional; results in <base_path>/<species>/insertions/) ------
+insertions:
+  enabled: false           # true: also look for sites where some assemblies carry an insertion; the
+                           # candidates are sites whose number of reference assemblies (one alignment
+                           # through the site, no insertion) lies in the depth window [lower, upper] x N.
+                           # Flank and allele-group checks, sequences, clinker and InterPro as for depth.
+  min_length: 200          # an insertion counts when it adds at least this many bp to the assembly
+  breakpoint_window: 50    # breakpoints within this distance (bp) are one site; also the largest
+                           # reference gap or overlap between two alignments of one contig at an insertion,
+                           # and the margin a reference alignment must extend past the site
+
 # --- step 4: sequences, clinker, InterPro -----------------------------------------------------------
 extraction:
   extend: 5000                  # bp added on both sides of the outermost flank genes
