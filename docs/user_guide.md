@@ -54,6 +54,39 @@ InterProScan is not on conda. Download the EBI release and put `interproscan.sh`
 On the GWU Pegasus cluster, `scripts/pegasus/setup_env.sh` creates both environments, and
 `scripts/pegasus/common.sh` puts AUGUSTUS and InterProScan on `PATH` inside jobs.
 
+### 1.1 With Docker or Apptainer
+
+The `Dockerfile` at the repository root builds one image with both environments, made from the lock
+files (the exact versions of the reported runs), and `balsel` itself. Its entry point is
+`scripts/run_balsel.sh`, so the arguments are the same as in [3.3](#33-run-script-for-any-machine-or-slurm).
+InterProScan is not in the image (it needs about 15 GB of data); mount it at `/opt/interproscan` or set
+`interpro: {enabled: false}`.
+
+```bash
+# build once (about 4 GB, a few minutes)
+docker build -t balsel .
+
+# run from the folder that holds the config and the inputs; outputs go where the config says
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/work -w /work balsel example/example_config.yml
+
+# with InterProScan
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/work -w /work \
+    -v /path/to/interproscan-5.78-109.0:/opt/interproscan balsel config/my_species.yml
+```
+
+Released versions are also published as `ghcr.io/zhaoqi-712/balsel:<version>`
+(`.github/workflows/docker.yml`), so `docker pull ghcr.io/zhaoqi-712/balsel:<version>` replaces the build.
+On clusters without Docker, Apptainer (Singularity) runs the same image:
+
+```bash
+apptainer pull balsel.sif docker://ghcr.io/zhaoqi-712/balsel:<version>
+apptainer run --bind /path/to/interproscan-5.78-109.0:/opt/interproscan balsel.sif config/my_species.yml
+```
+
+The image is tested with the end-to-end test (`tests/e2e`) and the example data. The AUGUSTUS build needs
+a CPU with AVX2 (x86-64-v3). Inside the container `/usr/bin/time` is not available, so the run log has no
+`time_v_<job>.txt`; the SLURM accounting still records run time and memory.
+
 ## 2. Prepare a run
 
 A run needs the assemblies (an accession list to download, or a folder of FASTA files) and a YAML
@@ -178,7 +211,9 @@ When a step finishes, `balsel` writes `<base_path>/<species>/.balsel/<step>.json
 the settings the step depends on, its run time and the `balsel` version. Input files (the assembly list,
 a local reference) count by content (md5), not by path, so the same file reached through another path,
 such as `/scratch/...` and `/gpfs/.../scratch/...`, does not trigger a rerun. Fingerprints written by
-earlier versions, which also held the assembly list path, are still accepted. On the next run a step is skipped when that file exists, the fingerprint matches and its outputs
+earlier versions (which also held the assembly list path, and lacked the settings added since) are still
+accepted while those newer settings keep their defaults, so the reported runs can be resumed; for a copy of
+such a run, keep `assembly_list` pointing at the original file. On the next run a step is skipped when that file exists, the fingerprint matches and its outputs
 exist. As soon as one step runs, all later steps run too. The settings of each run are saved in
 `.balsel/config_used.yml`.
 
