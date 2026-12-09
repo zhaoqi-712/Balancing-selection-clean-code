@@ -66,6 +66,19 @@ def validate(cfg: dict) -> None:
             raise ConfigError(f"flanks.{key} must be >= 1")
     if int(cfg["interpro"]["workers"]) < 1:
         raise ConfigError("interpro.workers must be >= 1")
+    fl = cfg["flanks"]
+    for key in ("min_depth_fraction", "min_alignment_fraction", "min_group_fraction"):
+        if not 0 <= float(fl[key]) <= 1:
+            raise ConfigError(f"flanks.{key} must be between 0 and 1")
+    if fl["depth_rule"] not in ("either", "both"):
+        raise ConfigError("flanks.depth_rule must be 'either' or 'both'")
+    for key in ("augustus.extra_args", "interpro.extra_args"):
+        section, name = key.split(".")
+        value = cfg[section][name]
+        if value is None:
+            cfg[section][name] = []
+        elif not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            raise ConfigError(f"{key} must be a list of strings, e.g. [--genemodel=complete]")
 
 
 def config_hash(cfg: dict) -> str:

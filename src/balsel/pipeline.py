@@ -52,8 +52,8 @@ class Context:
     def annotation_augustus(self):
         if "augustus" not in self._cache:
             ann = self.cfg["annotation"]
-            self._cache["augustus"] = gff.load_annotation_augustus(
-                self.paths.gff_augustus_filtered, ann["id_label_augustus"], ann["type_augustus"])
+            self._cache["augustus"] = gff.load_annotation_augustus(self.paths.gff_augustus_filtered,
+                                                                   ann["type_augustus"])
         return self._cache["augustus"]
 
     def candidates(self):
@@ -102,10 +102,13 @@ def step_align(ctx: Context) -> None:
 def step_annotate_reference(ctx: Context) -> None:
     p, ann = ctx.paths, ctx.cfg["annotation"]
     augustus.annotate_reference(p.ref_assembly, ctx.cfg["augustus_species"],
-                                ctx.cfg["augustus"]["parallel_reference_runs"])
+                                ctx.cfg["augustus"]["parallel_reference_runs"], ctx.cfg["augustus"]["extra_args"])
     subprocess.run(["samtools", "faidx", p.ref_assembly], check=True)
-    gff.extract_annotations(p.gff_refseq, p.gff_refseq_filtered, ann["type_ref"], ann["key_words"])
-    gff.extract_annotations(p.gff_augustus, p.gff_augustus_filtered, ann["type_augustus"], ann["key_words"])
+    gff.extract_annotations(p.gff_refseq, p.gff_refseq_filtered, ann["type_ref"], ann["key_words"],
+                            "annotation.type_ref")
+    gff.require_attribute(p.gff_refseq_filtered, ann["id_label_ref"], "annotation.id_label_ref")
+    gff.extract_annotations(p.gff_augustus, p.gff_augustus_filtered, ann["type_augustus"], ann["key_words"],
+                            "annotation.type_augustus")
     gff.count_gff_features(p.gff_augustus)
 
 
@@ -157,7 +160,7 @@ def step_sequences(ctx: Context) -> None:
     sequences.extract_visualization_sequences(ctx.summary(), ctx.cfg["reference_genome"], p.gff_refseq,
                                               p.gff3_augustus, p.seq_visualization, e["extend"], p.ref_assembly,
                                               p.assembly_dir, e["assemblies_visualization"],
-                                              ctx.cfg["augustus_species"])
+                                              ctx.cfg["augustus_species"], ctx.cfg["augustus"]["extra_args"])
     os.makedirs(p.state_dir, exist_ok=True)
     with open(_random_state_file(p), "wb") as fh:
         pickle.dump(random.getstate(), fh)
@@ -174,7 +177,8 @@ def step_interpro_sequences(ctx: Context) -> None:
         random.setstate(pickle.load(fh))   # continue the random stream of step "sequences"
     extra = e["assemblies_interpro"] - e["assemblies_visualization"]
     sequences.extract_interpro_sequences(p.seq_interpro, ctx.summary(), p.seq_visualization, e["extend"],
-                                         p.assembly_dir, extra, ctx.cfg["augustus_species"])
+                                         p.assembly_dir, extra, ctx.cfg["augustus_species"],
+                                         ctx.cfg["augustus"]["extra_args"])
 
 
 def step_clinker_data(ctx: Context) -> None:
@@ -185,7 +189,8 @@ def step_interpro(ctx: Context) -> None:
     p, ip = ctx.paths, ctx.cfg["interpro"]
     interpro.transform_clinker_tables(p.clinker_data, p.clinker_transformed)
     candidate_dict = interpro.all_region_proteins(p.clinker_transformed, p.seq_interpro, p.protein_dir, ip)
-    interpro.run_interproscan_all(p.protein_dir, p.interpro_annotation_dir, ip["applications"], int(ip["workers"]))
+    interpro.run_interproscan_all(p.protein_dir, p.interpro_annotation_dir, ip["applications"], int(ip["workers"]),
+                                  ip["extra_args"])
     interpro.annotation_table(candidate_dict, p.interpro_annotation_dir,
                               interpro.refseq_genes_by_region(p.final_candidates_xlsx), p.interpro_xlsx)
 
@@ -202,7 +207,7 @@ STEPS: list[Step] = [
          lambda p: [p.bam, f"{p.bam}.bai"], ["alignment.minimap2_preset"]),
     Step("annotate_reference", "AUGUSTUS on the reference, filtered annotations", step_annotate_reference,
          lambda p: [p.gff_augustus, p.gff3_augustus, p.ref_fai, p.gff_refseq_filtered, p.gff_augustus_filtered],
-         ["augustus_species", "annotation"]),
+         ["augustus_species", "annotation", "augustus.extra_args"]),
     Step("depth", "depth per base and mean depth per gene", step_depth,
          lambda p: [p.gene_depth, p.region_depth, p.base_depth], ["depth"],
          clean=lambda p: [p.depth_dir]),
@@ -213,11 +218,11 @@ STEPS: list[Step] = [
          clean=lambda p: [p.statistics]),
     Step("sequences", "sequences and AUGUSTUS for the clinker plots", step_sequences,
          lambda p: [p.seq_visualization, os.path.join(p.state_dir, "random_state.pickle")],
-         ["seed", "extraction"], clean=lambda p: [p.seq_visualization]),
+         ["seed", "extraction", "augustus.extra_args"], clean=lambda p: [p.seq_visualization]),
     Step("clinker_plots", "clinker HTML plots", step_clinker_plots,
          lambda p: [p.clinker_results], ["clinker.identity_visualization"], clean=lambda p: [p.clinker_results]),
     Step("interpro_sequences", "extra sequences for InterPro", step_interpro_sequences,
-         lambda p: [p.seq_interpro], ["seed", "extraction"], clean=lambda p: [p.seq_interpro],
+         lambda p: [p.seq_interpro], ["seed", "extraction", "augustus.extra_args"], clean=lambda p: [p.seq_interpro],
          enabled=_interpro_on),
     Step("clinker_data", "clinker comparison tables", step_clinker_data,
          lambda p: [p.clinker_data], ["clinker.identity_data"], clean=lambda p: [p.clinker_data],
