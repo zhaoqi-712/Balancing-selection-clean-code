@@ -231,7 +231,6 @@ rows of each region; `dropped_candidate_regions.tsv` explains why a region you e
 | [Method](docs/method.md) | what is computed, with every rule and threshold, known limitations, changes from the thesis code |
 | [Reproducing the runs](docs/reproducing.md) | the exact config, assembly list, commit and environment of every reported run |
 | [Changelog](CHANGELOG.md) | changes per version, with the ones that change results marked |
-| [Making a release](docs/releasing.md) | version numbers, the Docker image on ghcr.io, the Zenodo DOI |
 
 ## Reproducibility
 
