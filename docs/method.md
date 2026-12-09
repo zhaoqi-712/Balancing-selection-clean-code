@@ -18,6 +18,10 @@ intermediate, while the conserved genes around the locus are aligned in all stra
 The target signature is: **conserved flanks, a middle part present in some strains and absent or
 unalignable in others, and neither allele group rare.**
 
+<p align="center">
+  <img src="img/concept.svg" width="860" alt="Reference genes with 5 flank genes on each side of a candidate region; the reference allele group aligns over the region, the divergent allele group only at the flanks; depth drops to between 0.2 N and 0.8 N over the region.">
+</p>
+
 ## 2. Candidate genes and regions
 
 N is the number of assemblies in the list (the reference's own GenBank copy counts if it is in the list).
@@ -51,6 +55,9 @@ For each region (code: `positions.analyze_candidates`):
    **divergent group**. With `flanks.group_by: coverage` an assembly is in the reference group when its
    alignments together cover at least 90 % (`flanks.group_min_coverage`) of the region, so an alignment
    split by an indel or a contig break still counts (see "Long merged regions" below).
+
+   <img src="img/grouping.svg" width="820" alt="Three assemblies under the two grouping rules: A, one alignment over the whole region, is in the reference group under both; B, two alignment pieces covering 96 %, is divergent under region and reference under coverage; C, not aligned in the region, is divergent under both.">
+
 4. **Anchors.** For each assembly, the outermost upstream and outermost downstream flank gene that one of
    its alignments fully covers are its anchors. The anchors must lie on the same contig, and the distance
    between them must differ from the reference distance by less than 250 %. Assemblies that fail are not

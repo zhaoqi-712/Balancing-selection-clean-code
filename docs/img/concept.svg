@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 445" width="1000" height="445" font-family="Helvetica, Arial, sans-serif">
+<rect width="1000" height="445" fill="#ffffff"/>
+<path d="M190,52 v-6 H490 v6" fill="none" stroke="#57606a" stroke-width="1.2"/><text x="340.0" y="40" font-size="12" text-anchor="middle" fill="#57606a" font-weight="normal" >5 upstream flank genes</text>
+<path d="M512,52 v-6 H662 v6" fill="none" stroke="#e07b39" stroke-width="1.2"/><text x="587.0" y="40" font-size="12" text-anchor="middle" fill="#e07b39" font-weight="normal" >candidate region</text>
+<path d="M684,52 v-6 H984 v6" fill="none" stroke="#57606a" stroke-width="1.2"/><text x="834.0" y="40" font-size="12" text-anchor="middle" fill="#57606a" font-weight="normal" >5 downstream flank genes</text>
+<line x1="180" y1="70" x2="994" y2="70" stroke="#24292f" stroke-width="2"/>
+<polygon points="190,61 232,61 242,70 232,79 190,79" fill="#8c96a0"/>
+<polygon points="252,61 294,61 304,70 294,79 252,79" fill="#8c96a0"/>
+<polygon points="314,61 356,61 366,70 356,79 314,79" fill="#8c96a0"/>
+<polygon points="376,61 418,61 428,70 418,79 376,79" fill="#8c96a0"/>
+<polygon points="438,61 480,61 490,70 480,79 438,79" fill="#8c96a0"/>
+<polygon points="684,61 726,61 736,70 726,79 684,79" fill="#8c96a0"/>
+<polygon points="746,61 788,61 798,70 788,79 746,79" fill="#8c96a0"/>
+<polygon points="808,61 850,61 860,70 850,79 808,79" fill="#8c96a0"/>
+<polygon points="870,61 912,61 922,70 912,79 870,79" fill="#8c96a0"/>
+<polygon points="932,61 974,61 984,70 974,79 932,79" fill="#8c96a0"/>
+<polygon points="512,61 572,61 582,70 572,79 512,79" fill="#e07b39"/>
+<polygon points="592,61 652,61 662,70 652,79 592,79" fill="#e07b39"/>
+<text x="20" y="75" font-size="14" text-anchor="start" fill="#24292f" font-weight="bold" >Reference genome</text>
+<rect x="504" y="92" width="166" height="198" fill="#e07b39" opacity="0.08"/>
+<text x="20" y="136" font-size="14" text-anchor="start" fill="#3b7dd8" font-weight="bold" >Reference allele</text>
+<text x="20" y="154" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >group: aligns</text>
+<text x="20" y="170" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >over the region</text>
+<line x1="190" y1="128" x2="984" y2="128" stroke="#3b7dd8" stroke-width="7" stroke-linecap="round"/>
+<line x1="190" y1="146" x2="984" y2="146" stroke="#3b7dd8" stroke-width="7" stroke-linecap="round"/>
+<line x1="190" y1="164" x2="984" y2="164" stroke="#3b7dd8" stroke-width="7" stroke-linecap="round"/>
+<line x1="190" y1="182" x2="984" y2="182" stroke="#3b7dd8" stroke-width="7" stroke-linecap="round"/>
+<text x="20" y="236" font-size="14" text-anchor="start" fill="#8e5cc2" font-weight="bold" >Divergent allele</text>
+<text x="20" y="254" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >group: flanks align,</text>
+<text x="20" y="270" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >the region does not</text>
+<line x1="190" y1="228" x2="498" y2="228" stroke="#3b7dd8" stroke-width="7" stroke-linecap="round"/>
+<line x1="676" y1="228" x2="984" y2="228" stroke="#3b7dd8" stroke-width="7" stroke-linecap="round"/>
+<line x1="508" y1="228" x2="666" y2="228" stroke="#8e5cc2" stroke-width="5" stroke-dasharray="7 5"/>
+<line x1="190" y1="246" x2="498" y2="246" stroke="#3b7dd8" stroke-width="7" stroke-linecap="round"/>
+<line x1="676" y1="246" x2="984" y2="246" stroke="#3b7dd8" stroke-width="7" stroke-linecap="round"/>
+<line x1="508" y1="246" x2="666" y2="246" stroke="#8e5cc2" stroke-width="5" stroke-dasharray="7 5"/>
+<line x1="190" y1="264" x2="498" y2="264" stroke="#3b7dd8" stroke-width="7" stroke-linecap="round"/>
+<line x1="676" y1="264" x2="984" y2="264" stroke="#3b7dd8" stroke-width="7" stroke-linecap="round"/>
+<line x1="508" y1="264" x2="666" y2="264" stroke="#8e5cc2" stroke-width="5" stroke-dasharray="7 5"/>
+<text x="587.0" y="288" font-size="12" text-anchor="middle" fill="#8e5cc2" font-weight="normal" >other allele: too divergent to align</text>
+<text x="20" y="336" font-size="14" text-anchor="start" fill="#24292f" font-weight="bold" >Alignment depth</text>
+<text x="20" y="354" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >(assemblies aligned</text>
+<text x="20" y="370" font-size="12" text-anchor="start" fill="#57606a" font-weight="normal" >at each base)</text>
+<rect x="190" y="351.6" width="794" height="58.799999999999955" fill="#e07b39" opacity="0.16"/>
+<line x1="190" y1="430" x2="984" y2="430" stroke="#57606a" stroke-width="1"/>
+<line x1="185" y1="332" x2="190" y2="332" stroke="#57606a"/>
+<text x="181" y="336" font-size="11" text-anchor="end" fill="#57606a" font-weight="normal" >N = 7</text>
+<line x1="185" y1="351.6" x2="190" y2="351.6" stroke="#57606a"/>
+<text x="181" y="355.6" font-size="11" text-anchor="end" fill="#57606a" font-weight="normal" >0.8 N</text>
+<line x1="185" y1="410.4" x2="190" y2="410.4" stroke="#57606a"/>
+<text x="181" y="414.4" font-size="11" text-anchor="end" fill="#57606a" font-weight="normal" >0.2 N</text>
+<path d="M190,332 H504 V374 H670 V332 H984" fill="none" stroke="#24292f" stroke-width="2.5"/>
+<text x="980" y="364.6" font-size="12" text-anchor="end" fill="#e07b39" font-weight="normal" >intermediate depth: 0.2 N to 0.8 N</text>
+<text x="587.0" y="366" font-size="12" text-anchor="middle" fill="#24292f" font-weight="normal" >4 of 7</text>
+</svg>

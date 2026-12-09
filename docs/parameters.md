@@ -187,6 +187,9 @@ The checks run in this order:
    rearrangement still counts. All other assemblies form the divergent group. `region` undercounts the
    reference group in long regions (tens of kb, several genes), where few assemblies have one unbroken
    alignment; `coverage` corrects that but changes results, so it is off by default.
+
+   <img src="img/grouping.svg" width="820" alt="Three assemblies under the two grouping rules: A, one alignment over the whole region, is in the reference group under both; B, two alignment pieces covering 96 %, is divergent under region and reference under coverage; C, not aligned in the region, is divergent under both.">
+
 4. **Anchors.** For each assembly, the outermost flank gene on each side that one of its alignments fully
    covers (and spans ≥ `min_read_length_fraction`) is its anchor. Both anchors must be on the same contig,
    and the anchor-to-anchor distance must differ from the reference by less than

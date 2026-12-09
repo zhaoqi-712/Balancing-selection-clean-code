@@ -2,63 +2,74 @@
 
 [![tests](https://github.com/zhaoqi-712/balancing-selection-clean-code/actions/workflows/tests.yml/badge.svg)](https://github.com/zhaoqi-712/balancing-selection-clean-code/actions/workflows/tests.yml)
 
-`balsel` finds genomic regions that are likely maintained by **long-term
-balancing selection** in a fungal species. Such loci (for example mating-type
-idiomorphs and heterokaryon-incompatibility genes) carry alleles so divergent
-that SNP-based scans miss them: the alternative alleles simply do not align.
-`balsel` uses this property directly. It aligns many genomes of one species to
-a reference and looks for genes that only part of the population aligns to,
-with conserved flanking genes on both sides.
+`balsel` finds genomic regions that are likely maintained by **long-term balancing selection** in a
+fungal species, such as mating-type idiomorphs and heterokaryon-incompatibility (*het*) genes. At these loci
+the alleles are so divergent that they do not align to each other, so SNP-based scans miss them. `balsel`
+turns this into the signal: it aligns many genomes of one species to a reference and looks for genes that
+only part of the strains align to, between flanking genes that all strains share.
 
-This repository is the cleaned-up, tested and refactored version of the
-pipeline from the MSc thesis
+<p align="center">
+  <img src="docs/img/concept.svg" width="860"
+       alt="Reference genes with 5 flank genes on each side of a candidate region. Strains of the reference allele group align over the whole region; strains of the divergent allele group align only at the flanks. The alignment depth drops from N to an intermediate value (between 0.2 N and 0.8 N) over the candidate region.">
+  <br><em>The signal: conserved flanks, and a middle part that only some strains align to.</em>
+</p>
 
-> Zhaoqi Leng (2026). *Genome-wide depth-based identification of long-term
-> balancing selection in fungi reveals its unexplored genomic features.*
-> MSc thesis, Wageningen University.
+This repository is the cleaned-up, tested version of the pipeline from the MSc thesis
 
-The original thesis scripts are in
-[BenAuxier/long_term_balancing](https://github.com/BenAuxier/long_term_balancing/tree/main/extract_allele/Scripts/input_merged_region)
-and are kept here, unchanged except for documented bug fixes, in
-[`legacy/`](legacy/README.md).
+> Zhaoqi Leng (2026). *Genome-wide depth-based identification of long-term balancing selection in fungi
+> reveals its unexplored genomic features.* MSc thesis, Wageningen University.
 
-## Documentation
+The original thesis scripts
+([BenAuxier/long_term_balancing](https://github.com/BenAuxier/long_term_balancing/tree/main/extract_allele/Scripts/input_merged_region))
+are kept in [`legacy/`](legacy/README.md), unchanged except for documented bug fixes. With the default
+settings, `balsel` reproduces the results of that code file by file on the 10-genome test set, apart from
+the documented fixes ([phase 3 report](docs/phase3_refactor/README.md)).
 
-| page | for |
-|---|---|
-| [User guide](docs/user_guide.md) | installation, configuration reference, running, resume, SLURM, outputs, troubleshooting |
-| [Parameters](docs/parameters.md) | every setting, grouped by pipeline stage, with how related settings work together |
-| [Method](docs/method.md) | what is computed, with every rule and threshold, known limitations, changes from the thesis code |
-| [Reproducing the runs](docs/reproducing.md) | the exact config, assembly list, commit and environment of every reported run |
-| [Changelog](CHANGELOG.md) | changes per version, with the ones that change results marked |
+**Contents:** [How it works](#how-it-works) · [Results on *A. fumigatus*](#results-on-a-fumigatus) ·
+[Installation](#installation) · [Quick start](#quick-start) · [Options](#options) ·
+[Outputs](#outputs) · [Documentation](#documentation) · [Project status](#project-status)
 
 ## How it works
 
-```
-NCBI assemblies ──► minimap2 ──► depth per gene ──► intermediate-depth genes ──► candidate regions
-   + RefSeq                         (AUGUSTUS                                         │
-   reference                         annotation)            flanks conserved? two allele groups?
-                                                                                      ▼
-            InterPro domains ◄── idiomorph proteins ◄── clinker comparisons ◄── final candidates
-```
+<p align="center">
+  <img src="docs/img/pipeline.svg" width="900"
+       alt="Eleven steps in three stages. Prepare: download, align, annotate_reference. Detect: depth, regions, tables. Characterise: sequences, clinker_plots, interpro_sequences, clinker_data, interpro.">
+</p>
 
-1. **download**: assemblies and the RefSeq reference (genome and GFF) from NCBI.
-2. **align**: minimap2 (`asm5`) alignment of every assembly to the reference.
-3. **annotate_reference**: AUGUSTUS gene prediction on the reference.
-4. **depth**: alignment depth per gene. Genes covered by 20-80 % of the
-   assemblies (intermediate depth) are candidates.
-5. **regions**: neighbouring candidate genes are merged into regions. A region
-   is kept when its 5 upstream and 5 downstream flank genes are aligned in the
-   assemblies and the assemblies split into a reference-like allele group and
-   a divergent allele group. Every dropped region is listed with the reason.
-6. **tables**: result tables (genes per region, RefSeq genes, depth statistics,
-   GO input list).
-7. **sequences** / 8. **clinker_plots**: the region and its flanks are
-   extracted from a sample of assemblies of each allele group, annotated with
-   AUGUSTUS, and compared with clinker (HTML synteny plots).
-9. **interpro_sequences** / 10. **clinker_data** / 11. **interpro**: the genes
-   between conserved anchor genes are taken as idiomorph proteins and
-   annotated with InterProScan (Pfam).
+N is the number of assemblies in the list. The thresholds below are the defaults; all of them can be
+changed ([Options](#options)).
+
+| stage | what happens |
+|---|---|
+| **Prepare** | The assemblies and the reference (genome and GFF3) are downloaded from NCBI, or the reference is taken from local files. Every assembly is aligned to the reference with minimap2 (`asm5`). AUGUSTUS predicts the reference genes, which are the units of the analysis. |
+| **Detect** | `depth`: a gene is a **candidate** when its mean depth lies between 0.2 N and 0.8 N (and it is longer than 300 bp). `regions`: neighbouring candidates are merged into regions, and a region is **kept** when its 5 upstream and 5 downstream flank genes are aligned in enough strains (mean depth at least 0.2 N on one side) and the strains fall into two allele groups, each with at least 0.1 N strains. Every dropped region is listed with the reason. `tables`: the result tables. |
+| **Characterise** | For each kept region, the sequence is extracted from a sample of strains of each allele group, annotated with AUGUSTUS and compared with clinker (synteny plots). The genes between conserved anchor genes are the idiomorph genes; their protein domains are annotated with InterProScan (Pfam). |
+
+The exact rules, with every threshold and its code location, are in the [method](docs/method.md).
+
+## Results on *A. fumigatus*
+
+Tested with 11, 50 and 100 *A. fumigatus* genomes against the Af293 reference
+([phase 4 report](docs/phase4_scaling/README.md)). All six known balancing-selection loci are found at every
+N, and their two allele groups carry different protein domains:
+
+| locus | Af293 genes | domains, divergent group | domains, reference group |
+|---|---|---|---|
+| *hetA* | AFUA_2G17420 | nucleoside phosphorylase + NB-ARC | nucleoside phosphorylase |
+| *hetB* | AFUA_5G01005 | CHAT | none |
+| *hetC* | AFUA_6G13820 | patatin-like phospholipase | none |
+| *hetD* | AFUA_8G01480-01500 | potassium channel (+ nucleoside phosphorylase in 10 of 15) | potassium channel |
+| *hetE* | AFUA_6G07010-07030 | Zn(2)Cys(6), SAM, PH | the same + nephrocystin 3 N-terminal |
+| *MAT1-2* | AFUA_3G06160/06170 | MAT alpha 1 HMG-box (MAT1-1 idiomorph) | HMG box (MAT1-2) |
+
+Size and cost of the runs:
+
+| | N = 50 | N = 100 |
+|---|---|---|
+| candidate genes / regions | 137 / 40 | 140 / 42 |
+| kept regions | 26 | 24 |
+| wall time (8 CPUs) | 2 h 56 min | 2 h 45 min |
+| peak memory | 23 GB | 25 GB |
 
 ## Installation
 
@@ -69,7 +80,7 @@ samtools, bedtools, AUGUSTUS, clinker, NCBI `datasets`, and InterProScan 5
 ```bash
 git clone https://github.com/zhaoqi-712/balancing-selection-clean-code.git
 cd balancing-selection-clean-code
-conda env create -f envs/legacy.yml      # Python, minimap2, samtools, bedtools, clinker, datasets, Java
+conda env create -f envs/legacy.yml      # Python, minimap2, samtools, bedtools, clinker, datasets
 conda env create -f envs/augustus.yml    # AUGUSTUS (separate env to avoid conflicts)
 conda activate balsel-legacy
 pip install -e .                         # installs the `balsel` command
@@ -83,29 +94,38 @@ are in `envs/*.lock.yml`.
 
 ## Quick start
 
-A run needs a short YAML config and a list of assembly accessions:
+**1. Make an assembly list**: a text file with one NCBI assembly accession per line, all of the same species
+as the reference. You choose the strains; [`scripts/select_assemblies.py`](docs/user_guide.md#21-assembly-list)
+can draft a list from NCBI metadata for you to check. N, the number of lines, sets every depth threshold,
+so remove near-identical strains and avoid letting one population dominate
+([why](docs/method.md#5-known-limitations)).
+
+**2. Write a config** (YAML). Only these settings are needed:
 
 ```yaml
 # config/my_species.yml
 species: aspergillus_fumigatus         # output folder name
-reference_genome: GCF_000002655.1      # RefSeq assembly with a GFF annotation
+reference_genome: GCF_000002655.1      # RefSeq accession, downloaded with its GFF3 annotation
 augustus_species: aspergillus_fumigatus
 base_path: /path/to/output             # results go to <base_path>/<species>/
 assembly_list: data/accessions/aspergillus_fumigatus_test10.txt
 ```
 
+To use a reference from your own files instead of a download, add `reference_fasta` and `reference_gff`
+(GFF3); `reference_genome` then only names the files ([details](docs/parameters.md#1-run-and-input-files)).
+
+**3. Check and run:**
+
 ```bash
-balsel check-config -c config/my_species.yml   # validate and print all settings
-balsel run -c config/my_species.yml            # run all 11 steps
+balsel check-config -c config/my_species.yml   # validate and print all settings, with defaults
 balsel run -c config/my_species.yml --dry-run  # show which steps would run
-balsel run -c config/my_species.yml --from-step regions   # rerun from a step
-balsel steps                                   # list the steps
+balsel run -c config/my_species.yml            # run all 11 steps
+balsel run -c config/my_species.yml --from-step regions   # rerun from a step onwards
 ```
 
-Runs resume: each finished step records its settings in
-`<output>/.balsel/<step>.json`, and a new run skips steps whose outputs exist
-and whose settings did not change. Every other setting has a default; see
-[Options](#options) below.
+A run can be stopped and started again: each finished step records its settings in
+`<base_path>/<species>/.balsel/<step>.json`, and the next run skips the steps whose outputs exist and whose
+settings did not change.
 
 On a SLURM cluster:
 
@@ -114,23 +134,16 @@ sbatch -A <account> -p <partition> -o logs/%x_%j.out \
     scripts/pegasus/run_balsel.slurm config/my_species.yml [balsel run options]
 ```
 
-A run with 11 *A. fumigatus* genomes takes about 1 h 50 min on 8 cores and
-peaks at about 25 GB of memory (InterProScan). With 50 or 100 genomes the
-whole run takes about 3 hours; see the
-[user guide](docs/user_guide.md#34-run-time-and-memory) for more numbers.
-
-Before a run, check the assembly list: every assembly must be the same
-species as the reference, and near-identical strains or a dominant
-population distort the depth signal ([method](docs/method.md#5-known-limitations)).
+Plan for up to 3 hours on 8 cores and 25 GB of memory (InterProScan) for 11 to 100 *A. fumigatus* genomes;
+the [user guide](docs/user_guide.md#34-run-time-and-memory) has the numbers per step.
 
 ## Options
 
-Only `species`, `reference_genome`, `augustus_species` and `base_path` are required, and `assembly_list` is
-usually given too. Everything else has a default equal to the
-thesis settings, and a config lists only what it changes. The settings fall into these groups; each link
-goes to a section of the [parameter guide](docs/parameters.md), which explains the settings of a group
-together, because they act together (for example the flank depth cutoff and the allele group size both
-decide whether a region is kept).
+Every setting other than the five in the quick start has a default, equal to the thesis settings, and a
+config lists only what it changes. Unknown keys are rejected, so typos fail before the run starts. The
+settings fall into seven groups. Each link goes to a section of the [parameter guide](docs/parameters.md),
+which explains the settings of a group together, because they act together: for example, the flank depth
+cutoff and the minimum allele group size both decide whether a region is kept.
 
 | group | what you can change | settings |
 |---|---|---|
@@ -143,13 +156,14 @@ decide whether a region is kept).
 | [Idiomorph genes and InterPro](docs/parameters.md#7-idiomorph-genes-and-interpro) | InterProScan on or off, databases, options, workers | `interpro.*` |
 
 Most thresholds are fractions of the number of assemblies N, so the same config works for 11 or 100
-genomes; the [threshold table](docs/parameters.md#8-thresholds-in-numbers) shows the numbers. Changing a
-setting reruns only the steps that use it
+genomes; the [threshold table](docs/parameters.md#8-thresholds-in-numbers) shows the numbers. After a
+setting changes, a run starts again at the first step that uses it and redoes all later steps
 ([table](docs/parameters.md#9-which-steps-rerun-after-a-change)).
 
-## Main outputs
+## Outputs
 
-In `<base_path>/<species>/`:
+In `<base_path>/<species>/`. Start with the candidate table, then open the clinker plot and the InterPro
+rows of each region; `dropped_candidate_regions.tsv` explains why a region you expected is missing.
 
 | file | content |
 |---|---|
@@ -162,16 +176,24 @@ In `<base_path>/<species>/`:
 | `statistics_data/` | depth histograms and per-gene depth tables |
 | `logs/` | run log of every invocation |
 
+## Documentation
+
+| page | read it for |
+|---|---|
+| [User guide](docs/user_guide.md) | installation, configuration reference, running, resume, SLURM, outputs, troubleshooting |
+| [Parameters](docs/parameters.md) | every setting, grouped by pipeline stage, with how related settings work together |
+| [Method](docs/method.md) | what is computed, with every rule and threshold, known limitations, changes from the thesis code |
+| [Reproducing the runs](docs/reproducing.md) | the exact config, assembly list, commit and environment of every reported run |
+| [Changelog](CHANGELOG.md) | changes per version, with the ones that change results marked |
+
 ## Reproducibility
 
-- The random draws of assemblies for plots and InterPro use `seed` (default
-  42). `balsel` re-executes itself with `PYTHONHASHSEED=0`, because set order
-  feeds the draws.
-- Directory listings and tool inputs are sorted, so results do not depend on
-  the file system.
-- The phase 3 refactor reproduces the thesis code's results file by file on
-  the 10-genome *A. fumigatus* test set, apart from the documented fixes
-  ([details](docs/phase3_refactor/README.md)).
+- Every reported run is listed in [reproducing.md](docs/reproducing.md) with its config, assembly list
+  (with md5), commit and conda environment.
+- The random draws of assemblies for plots and InterPro use `seed` (default 42). `balsel` re-executes
+  itself with `PYTHONHASHSEED=0`, because set order feeds the draws.
+- Directory listings and tool inputs are sorted, so results do not depend on the file system.
+- `.balsel/config_used.yml` in each run folder holds the complete settings of that run.
 
 ## Tests
 
@@ -202,8 +224,7 @@ CITATION.cff         how to cite
 
 ## Project status
 
-The clean-up is done in phases, each on its own branch and reviewed before it
-is merged.
+The clean-up was done in phases, each on its own branch and reviewed before it was merged.
 
 | phase | content | report |
 |---|---|---|
@@ -211,7 +232,7 @@ is merged.
 | 2 | test run of the original code on 10 *A. fumigatus* genomes, bug log, baseline | [docs/phase2_test_run](docs/phase2_test_run/README.md) |
 | 3 | refactor into `balsel` with config, logging, resume and tests | [docs/phase3_refactor](docs/phase3_refactor/README.md) |
 | 4 | other species (*N. crassa*, *B. cinerea*, *C. parasitica*), then 50 and 100 *A. fumigatus* genomes | [docs/species_test](docs/species_test/README.md), [docs/phase4_scaling](docs/phase4_scaling/README.md) |
-| 5 | release: documentation, changelog, continuous integration (done); licence, v1.0.0 (open) | this page |
+| 5 | release: documentation, parameter guide, new options (local reference, grouping rule), continuous integration (done); licence, v1.0.0 (open) | this page, [changelog](CHANGELOG.md) |
 
 ## Citation and credits
 
