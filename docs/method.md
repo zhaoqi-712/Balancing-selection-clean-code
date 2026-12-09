@@ -146,6 +146,14 @@ Recorded for later decisions; nothing in the code depends on them yet.
   `analyze_position.py:54`). Alignments of paralogs, transposons or other repeats with MAPQ near 0 can raise
   the depth of a reference gene or create intermediate depth in gene families. A `depth.min_mapq` setting
   (default 0, the current behaviour) was discussed on 2026-12-09 and postponed by Zhaoqi Leng.
+- **Allele grouping in long regions.** The default rule (`group_by: region`, one alignment over the whole
+  region) undercounts the reference group in long merged regions. The optional `group_by: coverage`
+  (alignments together cover a fraction *c* of the region) fixes that but hides short presence/absence
+  differences: on 50 and 100 *A. fumigatus* genomes it gained 2-3 regions and lost 6-8
+  ([comparison](phase4_scaling/README.md#grouping-rule-region-against-coverage-phase-5)). A rule that
+  measures coverage only inside the candidate genes, or on the intermediate-depth bases, may avoid both
+  problems; it has not been tested. On 2026-12-09 Zhaoqi Leng decided to keep `region` as the default and
+  record this question.
 
 ## 8. Changes from the thesis code
 
