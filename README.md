@@ -113,6 +113,16 @@ Apptainer/Singularity and mounting InterProScan: [user guide, 1.1](docs/user_gui
 
 ## Quick start
 
+**Try it first on the example** (about 2 minutes; a window around the *A. fumigatus* MAT1-2 locus and 11
+assemblies, built from NCBI by a script; details in [example/README.md](example/README.md)):
+
+```bash
+python example/build/make_example.py                    # downloads ~360 MB once, writes ~4 MB of input
+bash scripts/run_balsel.sh example/example_config.yml   # expected: one region, MAT1-2-4 and MAT1-2
+```
+
+For your own data:
+
 **1. Choose the assemblies**, all of the same species as the reference: either a text file with one NCBI
 assembly accession per line, which `balsel` downloads, or a folder of your own FASTA files. You choose the
 strains; [`scripts/select_assemblies.py`](docs/user_guide.md#21-assemblies) can draft an accession list
@@ -250,11 +260,13 @@ src/balsel/          the package (one module per pipeline stage, cli.py, pipelin
 config/              run configurations
 data/accessions/     assembly lists used in the test runs
 envs/                conda environments and lock files
-scripts/             output comparison, assembly selection, SLURM scripts (scripts/pegasus/)
+scripts/             run_balsel.sh, output comparison, assembly selection, SLURM scripts (scripts/pegasus/)
+example/             small example: build script, expected checksums, config
 tests/               unit, legacy-regression and end-to-end tests
 legacy/              the thesis scripts, with documented fixes only
 docs/                user guide, method, reproduction guide, and the report of each project phase
-.github/workflows/   continuous integration (tests)
+.github/workflows/   continuous integration (tests) and the Docker image for releases
+Dockerfile           image with both environments (docs/user_guide.md, section 1.1)
 CHANGELOG.md         changes per version
 CITATION.cff         how to cite
 ```

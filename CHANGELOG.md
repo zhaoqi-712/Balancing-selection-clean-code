@@ -14,6 +14,10 @@ pipeline's output compared with the version before; each of them was approved be
 - `scripts/run_balsel.sh`: one launcher for any Linux machine or SLURM cluster; activates the named
   environment, checks all tools before the run, and records run time and memory.
 - Figures of the method, the pipeline and the grouping rules (`docs/img/`).
+- Example data set (`example/`): a 307 kb window of the Af293 reference around MAT1-2 and the matching
+  region of 11 assemblies, built from NCBI by `example/build/make_example.py` with checksums; runs in
+  about 2 minutes and finds the MAT1-2 region.
+- Docker image (`Dockerfile`, published to ghcr.io on release) and a release guide (`docs/releasing.md`).
 - `augustus.workers` (default 1): number of AUGUSTUS runs at the same time on the extracted sequences
   (steps `sequences` and `interpro_sequences`). Does not change results; the end-to-end test checks
   1 and 4 against the thesis code.
