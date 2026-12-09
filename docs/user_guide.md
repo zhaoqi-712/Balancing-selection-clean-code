@@ -203,19 +203,41 @@ exist. As soon as one step runs, all later steps run too. The settings of each r
 The fingerprint covers settings, not code. After changing the code, rerun from the first affected step
 with `--from-step`.
 
-### 3.3 SLURM
+### 3.3 Run script for any machine or SLURM
 
-`scripts/pegasus/run_balsel.slurm` runs `balsel` in a job (1 node, 8 CPUs, 80 GB, 24 h) and records
-`/usr/bin/time -v` and `sacct` output in the run's `logs/` folder. Submit it from the repository root:
+[`scripts/run_balsel.sh`](../scripts/run_balsel.sh) runs `balsel` on any Linux machine, and the same file
+can be submitted to SLURM. Run or submit it from the repository root:
 
 ```bash
+# directly (workstation, server, interactive node)
+bash scripts/run_balsel.sh config/my.yml [balsel run options]
+
+# as a SLURM job
 sbatch -A <account> -p <partition> -o logs/%x_%j.out \
-    scripts/pegasus/run_balsel.slurm config/my.yml [balsel run options]
+    scripts/run_balsel.sh config/my.yml [balsel run options]
 ```
 
-The script sources `scripts/pegasus/common.sh` for the environment names and tool paths; change those
-values (or set them in the environment) for another cluster. The compute nodes need internet access for
-the `download` step.
+Before the run starts, the script:
+
+1. activates the environment named in `BALSEL_ENV` (with micromamba, mamba or conda), adds the `bin/`
+   of `AUGUSTUS_ENV` to `PATH` and sets `AUGUSTUS_CONFIG_PATH` from it, and adds `INTERPROSCAN_DIR` to
+   `PATH`; with none of these set it uses what is already on `PATH`;
+2. checks that python (with balsel's packages), minimap2, samtools, bedtools, AUGUSTUS, clinker and
+   `datasets` are found, and InterProScan when `interpro.enabled` is true, and stops with a list of what
+   is missing;
+3. logs the host, git commit and `balsel` version.
+
+It then runs `balsel run`, writes `/usr/bin/time -v` output to the run's `logs/time_v_<job>.txt`, and, in a
+SLURM job, prints the `sacct` summary. Its exit status is that of `balsel`.
+
+Pass the variables to a SLURM job with `--export`, for example
+`sbatch --export=ALL,BALSEL_ENV=balsel-legacy,AUGUSTUS_ENV=balsel-augustus ...`. The SLURM defaults
+(1 node, 8 CPUs, 80 GB, 24 h) are `#SBATCH` lines at the top of the script; options given to `sbatch`
+override them. The `download` step needs internet access; if the compute nodes have none, run
+`--to-step download` on a node that has, then the rest as a job.
+
+`scripts/pegasus/run_balsel.slurm` is the Pegasus version that produced the reported runs; it takes its
+environment from `scripts/pegasus/common.sh`.
 
 ### 3.4 Run time and memory
 

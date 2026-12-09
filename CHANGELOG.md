@@ -11,6 +11,9 @@ pipeline's output compared with the version before; each of them was approved be
   `docs/reproducing.md`); phase 1 code review notes merged into the main line.
 - GitHub Actions workflow that runs the unit, legacy and end-to-end tests.
 - `CITATION.cff` and this changelog.
+- `scripts/run_balsel.sh`: one launcher for any Linux machine or SLURM cluster; activates the named
+  environment, checks all tools before the run, and records run time and memory.
+- Figures of the method, the pipeline and the grouping rules (`docs/img/`).
 - Parameter guide (`docs/parameters.md`): every setting explained, grouped by pipeline stage; linked
   from an Options section in the README.
 - Phase 4: configurations and assembly lists for 50 and 100 *A. fumigatus* genomes (near-clones removed),

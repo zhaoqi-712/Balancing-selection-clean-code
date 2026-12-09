@@ -127,11 +127,19 @@ A run can be stopped and started again: each finished step records its settings 
 `<base_path>/<species>/.balsel/<step>.json`, and the next run skips the steps whose outputs exist and whose
 settings did not change.
 
-On a SLURM cluster:
+For long runs, use [`scripts/run_balsel.sh`](scripts/run_balsel.sh). It works on any Linux machine and, as
+the same file, as a SLURM job. It checks that every tool is found before it starts, activates your conda
+environment if you name it, and records run time and memory in the run's `logs/` folder:
 
 ```bash
+# any machine
+BALSEL_ENV=balsel-legacy AUGUSTUS_ENV=balsel-augustus INTERPROSCAN_DIR=/path/to/interproscan \
+    bash scripts/run_balsel.sh config/my_species.yml [balsel run options]
+
+# SLURM cluster (defaults: 8 CPUs, 80 GB, 24 h; sbatch options override them)
 sbatch -A <account> -p <partition> -o logs/%x_%j.out \
-    scripts/pegasus/run_balsel.slurm config/my_species.yml [balsel run options]
+    --export=ALL,BALSEL_ENV=balsel-legacy,AUGUSTUS_ENV=balsel-augustus,INTERPROSCAN_DIR=/path/to/interproscan \
+    scripts/run_balsel.sh config/my_species.yml [balsel run options]
 ```
 
 Plan for up to 3 hours on 8 cores and 25 GB of memory (InterProScan) for 11 to 100 *A. fumigatus* genomes;
