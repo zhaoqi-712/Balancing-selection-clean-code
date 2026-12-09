@@ -187,7 +187,10 @@ def tree(root, skip=()):
     return out
 
 
-def test_small_pipeline_matches_legacy(tmp_path):
+@pytest.mark.parametrize("augustus_workers", [1, 4])
+def test_small_pipeline_matches_legacy(tmp_path, augustus_workers):
+    """augustus.workers = 4 runs AUGUSTUS on several extracted sequences at the same time; the output
+    must still match the thesis code file by file."""
     if os.sys.flags.hash_randomization:
         pytest.skip("run pytest with PYTHONHASHSEED=0 (set() order feeds the random draws)")
     rng = random.Random(11)
@@ -197,7 +200,8 @@ def test_small_pipeline_matches_legacy(tmp_path):
 
     cfg_file = tmp_path / "cfg.yml"
     cfg_file.write_text(f"species: {SPECIES}\nreference_genome: {REF}\naugustus_species: aspergillus_fumigatus\n"
-                        f"base_path: {new_base}\ninterpro: {{enabled: false}}\n")
+                        f"base_path: {new_base}\ninterpro: {{enabled: false}}\n"
+                        f"augustus: {{workers: {augustus_workers}}}\n")
     cfg = load_config(str(cfg_file))
     mark_done(cfg, {"download"})
     # annotate_reference: AUGUSTUS output files exist already, so only faidx and filtering run

@@ -14,6 +14,13 @@ pipeline's output compared with the version before; each of them was approved be
 - `scripts/run_balsel.sh`: one launcher for any Linux machine or SLURM cluster; activates the named
   environment, checks all tools before the run, and records run time and memory.
 - Figures of the method, the pipeline and the grouping rules (`docs/img/`).
+- Example data set (`example/`): a 307 kb window of the Af293 reference around MAT1-2 and the matching
+  region of 11 assemblies, built from NCBI by `example/build/make_example.py` with checksums; runs in
+  about 2 minutes and finds the MAT1-2 region.
+- Docker image (`Dockerfile`, published to ghcr.io on release).
+- `augustus.workers` (default 1): number of AUGUSTUS runs at the same time on the extracted sequences
+  (steps `sequences` and `interpro_sequences`). Does not change results; the end-to-end test checks
+  1 and 4 against the thesis code.
 - Parameter guide (`docs/parameters.md`): every setting explained, grouped by pipeline stage; linked
   from an Options section in the README.
 - Phase 4: configurations and assembly lists for 50 and 100 *A. fumigatus* genomes (near-clones removed),
@@ -43,6 +50,11 @@ pipeline's output compared with the version before; each of them was approved be
 - Resume: the `download` fingerprint no longer includes the assembly list path, only its md5, so the same
   list reached through another path does not rerun the whole pipeline. Fingerprints of earlier versions are
   still accepted, so existing runs are not redone.
+- Resume: runs made by earlier versions (the phase 3 and 4 runs, and phase 5 before the input switches)
+  are no longer redone from `annotate_reference` or `regions` because settings were added since; their
+  fingerprints are accepted while the new settings keep their defaults. Checked against fingerprints
+  computed with commits 7b418dd and 70ce73b. A run that skips such a step rewrites its state with the current
+  fingerprint, so the assembly list path of the earlier versions matters only for the first resume.
 - The reference annotation drawn in the clinker plots now uses `annotation.type_ref` and
   `annotation.id_label_ref` instead of a fixed `mRNA` / `locus_tag`, so a local GFF3 works the same way.
   Same output with the defaults.

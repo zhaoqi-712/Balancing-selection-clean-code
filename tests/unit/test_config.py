@@ -48,4 +48,5 @@ def test_hash_ignores_worker_count(tmp_path):
     a = load_config(write(tmp_path, REQ))
     b = load_config(write(tmp_path, {**REQ, "interpro": {"workers": 1}}))
     c = load_config(write(tmp_path, {**REQ, "seed": 1}))
-    assert config_hash(a) == config_hash(b) != config_hash(c)
+    d = load_config(write(tmp_path, {**REQ, "augustus": {"workers": 8}}))
+    assert config_hash(a) == config_hash(b) == config_hash(d) != config_hash(c)

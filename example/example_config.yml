@@ -1,0 +1,21 @@
+# balsel example: Aspergillus fumigatus, a 307 kb window of chromosome 3 of the Af293 reference
+# (NC_007196.1:1371636-1678670, around the MAT1-2 locus) and the matching region of 11 assemblies
+# (10 strains + the GenBank copy of Af293). Runs in a few minutes; InterProScan is switched off.
+# Build the data first (once): python example/build/make_example.py
+# Run from the repository root, with this folder at example/:
+#   bash scripts/run_balsel.sh example/example_config.yml
+species: aspergillus_fumigatus
+augustus_species: aspergillus_fumigatus
+base_path: example_output
+
+reference_source: local
+reference_genome: af293_mat_window
+reference_fasta: example/reference/ref.fna
+reference_gff: example/reference/ref.gff
+
+assembly_source: local
+assembly_folder: example/assemblies
+
+seed: 42
+interpro:
+  enabled: false

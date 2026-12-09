@@ -44,6 +44,7 @@ def test_min_group_fraction_gives_the_thesis_minimum_for_every_n():
     ({"flanks": {"min_depth_fraction": -0.1}}, "min_depth_fraction"),
     ({"augustus": {"extra_args": "--UTR=on"}}, "augustus.extra_args"),
     ({"interpro": {"extra_args": [1]}}, "interpro.extra_args"),
+    ({"augustus": {"workers": 0}}, "augustus.workers"),
     ({"annotation": {"id_label_augustus": "gene_id"}}, "id_label_augustus"),
 ])
 def test_bad_values_rejected(tmp_path, override, message):
@@ -117,6 +118,20 @@ def test_missing_id_attribute_stops(tmp_path):
     assert gff.require_attribute(out, "locus_tag", "annotation.id_label_ref") == 2
     with pytest.raises(gff.AnnotationError, match="'gene_id'.*annotation.id_label_ref"):
         gff.require_attribute(out, "gene_id", "annotation.id_label_ref")
+
+
+def test_parallel_augustus_runs_every_file_once(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(tools, "require", lambda *a: None)
+    monkeypatch.setattr(tools, "run", lambda cmd, **kw: calls.append(cmd[-1]) or open(kw["stdout_path"], "w").close())
+    for region in ("r1", "r2"):
+        (tmp_path / region).mkdir()
+        for i in range(5):
+            (tmp_path / region / f"s{i}.fa").write_text(">a\nACGT\n")
+    augustus.annotate_directory(str(tmp_path), "sp", workers=4)
+    expected = sorted(str(tmp_path / r / f"s{i}.fa") for r in ("r1", "r2") for i in range(5))
+    assert sorted(calls) == expected
+    assert sorted(p.name for p in tmp_path.glob("r*/*.gff3")) == sorted(f"s{i}.gff3" for i in range(5) for _ in "12")
 
 
 # --- extra command-line options -----------------------------------------------------------------------
@@ -208,7 +223,7 @@ def test_download_fingerprint_unchanged_without_local_files(tmp_path):
     step = pipeline.STEPS[0]
     old = pipeline.Step(step.name, step.description, step.func, step.outputs,
                         ["species", "reference_genome", "assembly_list"])
-    assert pipeline.step_fingerprint(step, cfg, legacy=True) == pipeline.step_fingerprint(old, cfg, legacy=True)
+    assert pipeline.step_fingerprint(step, cfg, version=1) == pipeline.step_fingerprint(old, cfg, version=1)
 
     fasta, gff_file = local_files(tmp_path)
     cfg_local = load_config(write(tmp_path, {**REQ, "assembly_list": str(acc), "reference_source": "local",
@@ -349,7 +364,7 @@ def test_download_fingerprint_ignores_assembly_list_path(tmp_path):
     (second / "acc.txt").write_text("GCA_1.1\n")
     assert fp != pipeline.step_fingerprint(step, dict(cfg, assembly_list=str(second / "acc.txt")))
     # the legacy hash still depends on the path, as before
-    assert pipeline.step_fingerprint(step, cfg, legacy=True) != fp
+    assert pipeline.step_fingerprint(step, cfg, version=1) != fp
 
 
 def test_resume_accepts_fingerprint_of_earlier_versions(tmp_path):
@@ -365,11 +380,62 @@ def test_resume_accepts_fingerprint_of_earlier_versions(tmp_path):
         os.makedirs(os.path.dirname(out), exist_ok=True)
         open(out, "w").close()
     state = os.path.join(ctx.paths.state_dir, f"{step.name}.json")
-    for fingerprint, expected in [(pipeline.step_fingerprint(step, cfg, legacy=True), True),
+    for fingerprint, expected in [(pipeline.step_fingerprint(step, cfg, version=1), True),
                                   (pipeline.step_fingerprint(step, cfg), True), ("0" * 16, False)]:
         with open(state, "w") as fh:
             json.dump({"step": step.name, "fingerprint": fingerprint}, fh)
         assert pipeline.step_is_current(step, ctx)[0] is expected
+
+
+# Fingerprints that earlier versions wrote for one config, computed with those versions (git worktree of
+# 7b418dd and 70ce73b). The assembly_list path was part of them, so the config uses a fixed path.
+FP_BASE = "/tmp/balsel-fingerprint-test"
+EARLIER_FINGERPRINTS = {
+    "7b418dd (phase 3 and 4 runs)": {
+        "download": "2f43161d9bacbd59", "align": "9e03b492049e77fe", "annotate_reference": "3b84ca9acc89c17a",
+        "depth": "a845d4ca59595322", "regions": "fda658e21c8f22c3", "tables": "44136fa355b3678a",
+        "sequences": "2183262701ebfe20", "clinker_plots": "38282bfd6711e4d3",
+        "interpro_sequences": "2183262701ebfe20", "clinker_data": "c4c59e794173bd85", "interpro": "accea5bda7ea3ddd"},
+    "70ce73b (phase 5 check)": {
+        "download": "2f43161d9bacbd59", "align": "9e03b492049e77fe", "annotate_reference": "7b390b06f8cb63d6",
+        "depth": "a845d4ca59595322", "regions": "bfb521596c6ef6be", "tables": "44136fa355b3678a",
+        "sequences": "beaf0326e7b3738f", "clinker_plots": "38282bfd6711e4d3",
+        "interpro_sequences": "beaf0326e7b3738f", "clinker_data": "c4c59e794173bd85", "interpro": "3c52aecd5db4103e"},
+}
+
+
+@pytest.mark.parametrize("version", sorted(EARLIER_FINGERPRINTS))
+def test_runs_of_earlier_versions_are_not_redone(version):
+    import json
+    from balsel import pipeline
+    os.makedirs(f"{FP_BASE}/genome_accessions", exist_ok=True)
+    with open(f"{FP_BASE}/genome_accessions/sp.txt", "w") as fh:
+        fh.write("GCA_000001.1\nGCA_000002.1\n")
+    with open(f"{FP_BASE}/c.yml", "w") as fh:
+        fh.write(f"species: sp\naugustus_species: aspergillus_fumigatus\nbase_path: {FP_BASE}\n"
+                 "reference_genome: GCF_000002655.1\n")
+    cfg = load_config(f"{FP_BASE}/c.yml")
+    ctx = pipeline.Context(cfg)
+    os.makedirs(ctx.paths.state_dir, exist_ok=True)
+    for step in pipeline.STEPS:
+        for out in step.outputs(ctx.paths):
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            if not os.path.exists(out):
+                open(out, "w").close()
+        with open(os.path.join(ctx.paths.state_dir, f"{step.name}.json"), "w") as fh:
+            json.dump({"step": step.name, "fingerprint": EARLIER_FINGERPRINTS[version][step.name]}, fh)
+        assert pipeline.step_is_current(step, ctx) == (True, "done"), step.name
+    # a run updates the states to the current fingerprints (nothing reruns), so a later run from another
+    # folder, where the assembly_list path differs, still finds every step done
+    assert {status for _, status in pipeline.run_pipeline(cfg)} == {"skipped"}
+    for step in pipeline.STEPS:
+        with open(os.path.join(ctx.paths.state_dir, f"{step.name}.json")) as fh:
+            assert json.load(fh)["fingerprint"] == pipeline.step_fingerprint(step, cfg)
+    # a changed setting is still noticed
+    changed = load_config(f"{FP_BASE}/c.yml")
+    changed["flanks"]["group_by"] = "coverage"
+    regions = pipeline.STEPS[pipeline.STEP_NAMES.index("regions")]
+    assert pipeline.step_is_current(regions, pipeline.Context(changed))[0] is False
 
 
 # --- local assemblies (assembly_source: local) -------------------------------------------------------

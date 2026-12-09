@@ -1,0 +1,48 @@
+name: docker image
+
+# Builds the image from the Dockerfile and publishes it as ghcr.io/<owner>/balsel:<release tag> when a
+# release is published. "Run workflow" on the Actions page builds it from any branch without a release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: image name and tags
+        id: meta
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/balsel"
+          if [ "${GITHUB_EVENT_NAME}" = "release" ]; then
+            tags="${image}:${GITHUB_REF_NAME},${image}:latest"
+          else
+            tags="${image}:${GITHUB_SHA::7}"
+          fi
+          echo "tags=${tags}" >> "${GITHUB_OUTPUT}"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: smoke test
+        run: |
+          image="$(echo '${{ steps.meta.outputs.tags }}' | cut -d, -f1)"
+          docker run --rm "${image}" --help | head -3
+          docker run --rm --entrypoint bash "${image}" -c \
+            'for t in python minimap2 samtools bedtools augustus clinker datasets; do command -v $t; done; python -c "import balsel, yaml, pysam"'

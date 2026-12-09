@@ -145,7 +145,10 @@ Recorded for later decisions; nothing in the code depends on them yet.
   quality, and supplementary alignments count too (the thesis code has a commented-out filter at
   `analyze_position.py:54`). Alignments of paralogs, transposons or other repeats with MAPQ near 0 can raise
   the depth of a reference gene or create intermediate depth in gene families. A `depth.min_mapq` setting
-  (default 0, the current behaviour) was discussed on 2026-12-09 and postponed by Zhaoqi Leng.
+  (default 0, the current behaviour) was discussed on 2026-12-09 and postponed by Zhaoqi Leng. Because
+  minimap2 places MAPQ 0 alignments by sequence name among equal hits, renaming the contigs (as local
+  assembly inputs do) can shift such depth slightly: the *C. parasitica* rerun with local files lost one of
+  37 regions near the thresholds ([details](species_test/README.md#rerun-with-the-phase-6-version)).
 - **Allele grouping in long regions.** The default rule (`group_by: region`, one alignment over the whole
   region) undercounts the reference group in long merged regions. The optional `group_by: coverage`
   (alignments together cover a fraction *c* of the region) fixes that but hides short presence/absence

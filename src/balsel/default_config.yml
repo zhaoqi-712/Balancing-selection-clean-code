@@ -89,5 +89,7 @@ interpro:
 
 augustus:
   parallel_reference_runs: true # run the GFF and GFF3 reference annotations at the same time
+  workers: 1                    # AUGUSTUS runs at the same time on the extracted sequences (steps 7 and 9),
+                                # e.g. the number of CPUs; the results are the same for any value
   extra_args: []                # extra AUGUSTUS options for every run, e.g. [--genemodel=complete];
                                 # --species and --gff3 are set by balsel

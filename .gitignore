@@ -6,3 +6,10 @@ __pycache__/
 *.egg-info/
 build/
 .pytest_cache/
+
+# example data: built from NCBI by example/build/make_example.py, not stored in git
+!example/build/
+example/build/downloads/
+example/reference/
+example/assemblies/
+example_output/

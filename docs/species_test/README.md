@@ -118,3 +118,32 @@ that work were kept: `samtools sort` with a fresh temporary folder, removal of
 leftovers of interrupted runs and `samtools quickcheck` (an interrupted sort
 had made a later run lose 2 BAM records while reporting success), and
 `scripts/compare_outputs.py` improvements.
+
+## Rerun with the phase 6 version
+
+Both species were run again with all 11 steps, commit 1cc9903, through `scripts/run_balsel.sh` on 8 CPUs
+and 80 GB (SLURM jobs 139035251 and 139035252). *C. parasitica* used the local input settings: the
+reference FASTA and GFF3 from the earlier download (`reference_source: local`) and a folder with the 21
+assembly FASTA files (`assembly_source: local`).
+
+| | *B. cinerea* (NCBI download) | *C. parasitica* (local files) |
+|---|---|---|
+| wall time | 6 h 40 min | 2 h 50 min |
+| peak memory (sacct, incl. InterProScan) | 28.0 GB | 25.9 GB |
+| disk | 6.1 GB | 3.6 GB |
+| candidate genes / merged regions / kept | 270 / 169 / 121 (same as before) | 131 / 72 / 36 (before: 124 / 71 / 37) |
+
+*B. cinerea*: gene depths, candidate gene lists and region tables are identical (md5) to the earlier run,
+and so are the dropped regions and their reasons. The earlier run had stopped after the clinker plots; this
+one also has the InterPro annotation.
+
+*C. parasitica*: the reference files are identical, and with the ID table
+(`genome_accessions/local_assemblies.tsv`) the 21 local assemblies are the 21 earlier ones. The primary
+alignments in the BAM are identical. The difference is in the alignments that have several equally good
+places (MAPQ 0, 368 and 370 reads): minimap2 picks one of them depending on the sequence names, and local
+inputs rename the contigs (`LOC_000001.1_...` instead of `GCA_..._...`). This changed the mean depth of 66
+genes slightly. One region near the thresholds, g4509-g4510 (NW_024468912.1:556504-564653, two
+uncharacterized proteins, not a known vic/pix locus), dropped from 5.6/7.2 to 4.7/4.3 mean depth and was
+then dropped as a small allele group (reference 2, divergent 13). The other 36 regions are the same. This is
+the MAPQ question in [method.md, section 7](../method.md#7-open-questions): a minimum MAPQ for depth would
+remove this sensitivity to sequence names.

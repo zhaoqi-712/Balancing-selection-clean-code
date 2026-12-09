@@ -130,7 +130,7 @@ def extract_visualization_sequences(summary: list[dict], reference: str, gff_ref
                                     output_path: str, extend: int, ref_assembly: str, assembly_dir: str,
                                     number: int, augustus_species: str,
                                     augustus_args: list[str] | None = None, type_ref: str = "mRNA",
-                                    id_label_ref: str = "locus_tag") -> None:
+                                    id_label_ref: str = "locus_tag", augustus_workers: int = 1) -> None:
     """Sequences for the clinker plots: up to ``number`` assemblies per allele group, AUGUSTUS on each,
     plus the reference region with its AUGUSTUS and RefSeq annotation."""
     os.makedirs(output_path, exist_ok=True)
@@ -141,7 +141,8 @@ def extract_visualization_sequences(summary: list[dict], reference: str, gff_ref
         extract_group(loci["ref_up_down_loci"], name, "ref_allele", assembly_dir, output_path, extend, number, exclude)
         extract_group(loci["diver_up_down_loci"], name, "diver_allele", assembly_dir, output_path, extend, number,
                       exclude)
-    annotate_directory(output_path, augustus_species, gff3=True, extra_args=augustus_args)
+    annotate_directory(output_path, augustus_species, gff3=True, extra_args=augustus_args,
+                       workers=augustus_workers)
     extract_reference_region(summary, reference, read_gff_augustus(gff3_augustus), output_path, extend,
                              ref_assembly, "ref_AUGUSTUS", transcript_type="mRNA")
     extract_reference_region(summary, reference, read_gff(gff_refseq, id_label_ref), output_path, extend,
@@ -168,7 +169,7 @@ def extracted_assemblies(sequence_path: str) -> dict:
 
 def extract_interpro_sequences(output_path: str, summary: list[dict], visualization_path: str, extend: int,
                                assembly_dir: str, number: int, augustus_species: str,
-                               augustus_args: list[str] | None = None) -> None:
+                               augustus_args: list[str] | None = None, augustus_workers: int = 1) -> None:
     """More assemblies for InterPro: up to ``number`` new ones per group (not drawn before), AUGUSTUS on
     them, then copy everything from the visualization folder."""
     os.makedirs(output_path, exist_ok=True)
@@ -180,7 +181,8 @@ def extract_interpro_sequences(output_path: str, summary: list[dict], visualizat
                       done[name]["ref_allele"])
         extract_group(loci["diver_up_down_loci"], name, "diver_allele", assembly_dir, output_path, extend, number,
                       done[name]["diver_allele"])
-    annotate_directory(output_path, augustus_species, gff3=True, extra_args=augustus_args)
+    annotate_directory(output_path, augustus_species, gff3=True, extra_args=augustus_args,
+                       workers=augustus_workers)
     for region in sorted(os.listdir(visualization_path)):
         src = os.path.join(visualization_path, region)
         if region == PROTEIN_DIR_NAME or not os.path.isdir(src):
