@@ -169,16 +169,25 @@ def flank_window(sequence_id: str, start: int, end: int, annotation_sorted: dict
     }
 
 
-def flank_depth_ok(window: dict, gene_depth_by_id: dict, cutoff: float) -> bool:
-    """Mean depth of the upstream or of the downstream flank genes >= ``cutoff``. The mean is taken over
-    the flank genes that exist, which is fewer than the configured number near a sequence end (P3-Q3;
-    the thesis code always divided by the configured number). A side without flank genes never passes."""
+FLANK_DEPTH_RULES = ("either", "both")
+
+
+def flank_depth_ok(window: dict, gene_depth_by_id: dict, cutoff: float, rule: str = "either") -> bool:
+    """Mean depth of the flank genes >= ``cutoff`` on one side (``rule`` "either", the thesis code) or on
+    both sides ("both"). The mean is taken over the flank genes that exist, which is fewer than the
+    configured number near a sequence end (P3-Q3; the thesis code always divided by the configured
+    number). A side without flank genes never passes."""
     def mean_ok(positions):
         if not positions:
             return False
         total = sum(float(gene_depth_by_id[p["id"]]["depth"]) for p in positions)
         return total / len(positions) >= cutoff
-    return mean_ok(window["upstream_position"]) or mean_ok(window["downstream_position"])
+    up, down = mean_ok(window["upstream_position"]), mean_ok(window["downstream_position"])
+    if rule == "both":
+        return up and down
+    if rule == "either":
+        return up or down
+    raise ValueError(f"unknown flank depth rule '{rule}'; use one of {FLANK_DEPTH_RULES}")
 
 
 # --- allele groups and flank positions ------------------------------------------------------------------
@@ -295,8 +304,12 @@ def analyze_candidates(candidate_merge: dict, annotation_sorted: dict, gene_dept
     are dropped are appended to ``dropped_log`` with the reason (phase 3)."""
     fl = cfg["flanks"]
     up_num, down_num = int(fl["upstream_genes"]), int(fl["downstream_genes"])
-    lower_limit = genome_num * cfg["depth"]["lower_fraction"]
+    # thesis code: flank depth cutoff = depth.lower_fraction x N, group minimum = min_alignment_fraction x N / 3.
+    # Both are separate settings now (defaults 0.2 and 0.1 give the same numbers).
+    flank_cutoff = genome_num * fl["min_depth_fraction"]
+    depth_rule = fl["depth_rule"]
     minimal_alignment = genome_num * fl["min_alignment_fraction"]
+    minimal_group = genome_num * fl["min_group_fraction"]
     feature_type = cfg["annotation"]["type_ref"]   # stored as "type" (thesis code passes the RefSeq type)
     depth_by_id = by_id(gene_depth_data)
 
@@ -324,9 +337,10 @@ def analyze_candidates(candidate_merge: dict, annotation_sorted: dict, gene_dept
                 log.info("%s dropped: no %s flank genes (region at the end of %s)", name, side, seq_id)
                 drop("at sequence end", f"no {side} flank genes")
                 continue
-            if not flank_depth_ok(window, depth_by_id, lower_limit):
-                log.info("%s dropped: flank depth below %.2f", name, lower_limit)
-                drop("flank depth", f"mean flank depth < {lower_limit:.2f} on both sides")
+            if not flank_depth_ok(window, depth_by_id, flank_cutoff, depth_rule):
+                sides = "on both sides" if depth_rule == "either" else "on at least one side"
+                log.info("%s dropped: flank depth below %.2f", name, flank_cutoff)
+                drop("flank depth", f"mean flank depth < {flank_cutoff:.2f} {sides}")
                 continue
             alignment = region_alignments(window, bam_path, all_assemblies, fl["min_read_length_fraction"])
             status = group_status(alignment)
@@ -346,10 +360,9 @@ def analyze_candidates(candidate_merge: dict, annotation_sorted: dict, gene_dept
                 log.info("%s dropped: %d assemblies with both flanks < %.2f", name, n_ref + n_div, minimal_alignment)
                 drop("too few assemblies", f"{n_ref + n_div} < {minimal_alignment:.2f}")
                 continue
-            if n_ref < minimal_alignment / 3 or n_div < minimal_alignment / 3:
-                log.info("%s dropped: group size ref %d / divergent %d < %.2f", name, n_ref, n_div,
-                         minimal_alignment / 3)
-                drop("small allele group", f"ref {n_ref}, divergent {n_div}, minimum {minimal_alignment / 3:.2f}")
+            if n_ref < minimal_group or n_div < minimal_group:
+                log.info("%s dropped: group size ref %d / divergent %d < %.2f", name, n_ref, n_div, minimal_group)
+                drop("small allele group", f"ref {n_ref}, divergent {n_div}, minimum {minimal_group:.2f}")
                 continue
             summary.append({"region_name": name, "position_info": window, "up_down_loci": loci})
 
