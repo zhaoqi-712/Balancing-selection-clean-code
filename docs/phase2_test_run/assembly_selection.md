@@ -15,7 +15,7 @@ Result: 424 assemblies → 10 selected, 1 added (`GCA_000002655.1`, Af293's GenB
 The table of all 424 assemblies with their status and reason is [`assembly_selection.tsv`](assembly_selection.tsv)
 (selected columns; md5 `fd57846a4c869898437c5978a9806ad6`, identical to the file on Pegasus).
 
-**Af293's own GenBank copy (`GCA_000002655.1`) is included** (Eric, 2026-12-07: include it in the depth calculation,
+**Af293's own GenBank copy (`GCA_000002655.1`) is included** (Zhaoqi Leng, 2026-12-07: include it in the depth calculation,
 because more genomes give a better depth estimate). This matches the thesis-era lists (decision D5). Consequences in the
 code (issue B6): it counts towards N, it aligns everywhere so it adds 1 to the depth of every reference locus, and,
 because `make_outputs.py:282` excludes only the GCF accession, it is also a ref-group member in anchor counting and can be

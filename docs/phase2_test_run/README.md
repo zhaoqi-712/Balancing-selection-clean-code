@@ -1,6 +1,6 @@
 # Phase 2: test run of the original pipeline (10 genomes)
 
-Status: **finished** (2026-12-07), waiting for Eric's review at checkpoint 2.
+Status: **finished** (2026-12-07), waiting for Zhaoqi Leng's review at checkpoint 2.
 
 ## Goal
 
@@ -23,7 +23,7 @@ results. It runs from branch `phase2-compare-no-b1b2` (B1 and B2 reverted) in it
 |---|---|---|
 | Reference | `GCF_000002655.1` (from the old launcher `not_used/2_aspergillus_fumigatus.py:9`) | **verified**: Af293, ASM265v1, 29,384,958 bp, chromosomes `NC_007194.1`–`NC_007201.1` |
 | AUGUSTUS species | `aspergillus_fumigatus` | **verified**: present in AUGUSTUS 3.5.0 config |
-| Assemblies | 10 test strains chosen by `scripts/select_assemblies.py`, plus Af293's GenBank copy `GCA_000002655.1` (Eric's decision), so **N = 11**; list in `data/accessions/aspergillus_fumigatus_test10.txt` | **done**, see [`assembly_selection.md`](assembly_selection.md) |
+| Assemblies | 10 test strains chosen by `scripts/select_assemblies.py`, plus Af293's GenBank copy `GCA_000002655.1` (Zhaoqi Leng's decision), so **N = 11**; list in `data/accessions/aspergillus_fumigatus_test10.txt` | **done**, see [`assembly_selection.md`](assembly_selection.md) |
 | Seed | 42, `PYTHONHASHSEED=0` | set |
 
 Selection rules (`scripts/select_assemblies.py`): drop the reference strain Af293; drop NCBI-atypical assemblies,

@@ -1,7 +1,7 @@
 # Phase 4: 50 and 100 *A. fumigatus* genomes
 
 Goal: run `balsel` on larger genome sets and check that the known loci are still found. Assembly selection
-(near-clones removed, approved by Eric on 2026-12-08): [assembly_selection.md](assembly_selection.md).
+(near-clones removed, approved by Zhaoqi Leng on 2026-12-08): [assembly_selection.md](assembly_selection.md).
 
 ## Runs
 
@@ -67,7 +67,7 @@ median 93.2 %, lowest 91.4 %, except one assembly:
 
 - **GCA_051942955.1 (strain F2, PRJNA1280271)** covers 0.02 % of the reference. Its assembly name
   ("DHU_Fsp_f2_v1") and GC content (47.3 % against about 49.2 %) suggest a mislabelled *Fusarium*. NCBI
-  reports no ANI check for these records, so the selection script could not catch it. Eric decided to keep
+  reports no ANI check for these records, so the selection script could not catch it. Zhaoqi Leng decided to keep
   it (one assembly has little effect; it only raises N by one). A coverage or ANI check before a run is
   listed in [method.md](../method.md#5-known-limitations).
 
@@ -81,5 +81,5 @@ dropped as "small allele group". They pass the depth step because depth counts e
 reference group needs one alignment over the whole region; in a long merged region (here 54 kb, 10 genes)
 almost no assembly has one. The same effect is visible, less extreme, in kept regions: g3127-g3137 at
 N = 100 (48.7 kb, reference group 15 after the flank checks) and g7127-g7135 at N = 50 (74 kb, reference
-group 5, just at the minimum). Eric decided to keep the grouping rule unchanged for now; whether to group
+group 5, just at the minimum). Zhaoqi Leng decided to keep the grouping rule unchanged for now; whether to group
 by the candidate genes instead is an open question.
