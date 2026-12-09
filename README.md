@@ -104,13 +104,14 @@ are in `envs/*.lock.yml`.
 
 ## Quick start
 
-**1. Make an assembly list**: a text file with one NCBI assembly accession per line, all of the same species
-as the reference. You choose the strains; [`scripts/select_assemblies.py`](docs/user_guide.md#21-assembly-list)
-can draft a list from NCBI metadata for you to check. N, the number of lines, sets every depth threshold,
-so remove near-identical strains and avoid letting one population dominate
+**1. Choose the assemblies**, all of the same species as the reference: either a text file with one NCBI
+assembly accession per line, which `balsel` downloads, or a folder of your own FASTA files. You choose the
+strains; [`scripts/select_assemblies.py`](docs/user_guide.md#21-assemblies) can draft an accession list
+from NCBI metadata for you to check. *N*, the number of assemblies, sets every depth threshold, so remove
+near-identical strains and avoid letting one population dominate
 ([why](docs/method.md#6-known-limitations)).
 
-**2. Write a config** (YAML). Only these settings are needed:
+**2. Write a config** (YAML). With both inputs from NCBI, only these settings are needed:
 
 ```yaml
 # config/my_species.yml
@@ -121,8 +122,16 @@ base_path: /path/to/output             # results go to <base_path>/<species>/
 assembly_list: data/accessions/aspergillus_fumigatus_test10.txt
 ```
 
-To use a reference from your own files instead of a download, add `reference_fasta` and `reference_gff`
-(GFF3); `reference_genome` then only names the files ([details](docs/parameters.md#1-run-and-input-files)).
+Both inputs can also be local files. A switch for each says which, and decides which settings are
+needed ([details](docs/parameters.md#1-run-and-input-files)):
+
+```yaml
+reference_source: local                # instead of reference_genome
+reference_fasta: /data/ref/af293.fna
+reference_gff: /data/ref/af293.gff3    # GFF3
+assembly_source: local                 # instead of assembly_list
+assembly_folder: /data/strains/        # one FASTA file per assembly
+```
 
 **3. Check and run:**
 
@@ -157,7 +166,7 @@ the [user guide](docs/user_guide.md#34-run-time-and-memory) has the numbers per 
 
 ## Options
 
-Every setting other than the five in the quick start has a default, equal to the thesis settings, and a
+Every setting other than those in the quick start has a default, equal to the thesis settings, and a
 config lists only what it changes. Unknown keys are rejected, so typos fail before the run starts. The
 settings fall into seven groups. Each link goes to a section of the [parameter guide](docs/parameters.md),
 which explains the settings of a group together, because they act together: for example, the flank depth
@@ -165,7 +174,7 @@ cutoff and the minimum allele group size both decide whether a region is kept.
 
 | group | what you can change | settings |
 |---|---|---|
-| [Run and input files](docs/parameters.md#1-run-and-input-files) | reference from NCBI or local FASTA + GFF3, your own assembly list, random seed | `reference_genome`, `reference_fasta`, `reference_gff`, `assembly_list`, `seed` |
+| [Run and input files](docs/parameters.md#1-run-and-input-files) | reference and assemblies from NCBI or from local files, random seed | `reference_source`, `reference_genome`, `reference_fasta`, `reference_gff`, `assembly_source`, `assembly_list`, `assembly_folder`, `seed` |
 | [Reference annotation](docs/parameters.md#2-reference-annotation) | which GFF features and attributes are used, AUGUSTUS model and options | `augustus_species`, `annotation.*`, `augustus.*` |
 | [Alignment](docs/parameters.md#3-alignment) | minimap2 preset and threads | `alignment.*` |
 | [Depth and candidate genes](docs/parameters.md#4-depth-and-candidate-genes) | the depth window that marks a gene as a candidate, merging of nearby candidates | `depth.*`, `candidates.*` |

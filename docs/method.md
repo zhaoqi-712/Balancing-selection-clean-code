@@ -19,7 +19,7 @@ The target signature is: **conserved flanks, a middle part present in some strai
 unalignable in others, and neither allele group rare.**
 
 <p align="center">
-  <img src="img/concept.svg" width="860" alt="Reference genes with 5 flank genes on each side of a candidate region; the reference allele group aligns over the region, the divergent allele group only at the flanks; depth drops to between 0.2 N and 0.8 N over the region.">
+  <img src="img/concept.svg" width="860" alt="Reference genes with k flank genes on each side of a candidate region; the reference allele group aligns over the region, the divergent allele group only at the flanks; depth drops to between lo·N and hi·N over the region.">
 </p>
 
 ## 2. Notation
@@ -41,25 +41,25 @@ fixed part of the method. The defaults are the settings of the thesis.
 | *m* | assemblies drawn per allele group for the clinker plots | `extraction.assemblies_visualization` | 7 |
 | *s* | assemblies drawn per allele group for the InterPro analysis | `extraction.assemblies_interpro` | 15 |
 
-Other values are named by their setting, with the default in brackets. Why each default was chosen, and
+Other values are named by their setting, followed by its default. Why each default was chosen, and
 what happens when you change it, is in the [parameter guide](parameters.md).
 
 ## 3. Candidate genes and regions
 
 1. **Alignment.** Every assembly is aligned to the reference with minimap2 (preset
-   `alignment.minimap2_preset` [asm5], which accepts about 5 % sequence divergence). All alignments go
+   `alignment.minimap2_preset`, default asm5, which accepts about 5 % sequence divergence). All alignments go
    into one BAM file.
 2. **Depth.** `bedtools genomecov -d` gives the number of aligned assemblies at every reference base.
    A base counts whatever the alignment looks like: partial and split alignments add depth too.
 3. **Intermediate-depth stretches.** Bases with *lo*·*N* ≤ depth ≤ *hi*·*N* are joined when they are at most
-   `depth.merge_distance` [2] bp apart; stretches longer than `depth.min_region_length` [200] bp are kept.
+   `depth.merge_distance` (default 2) bp apart; stretches longer than `depth.min_region_length` (default 200) bp are kept.
 4. **Gene annotation.** The reference is annotated with AUGUSTUS; these gene models are the units of the
    analysis. RefSeq genes are used for the result tables and GO lists.
 5. **Candidate genes.** An AUGUSTUS gene is a candidate when it is longer than
-   `candidates.min_gene_length` [300] bp, at least `candidates.min_overlap` [100] of its bases lie in
+   `candidates.min_gene_length` (default 300) bp, at least `candidates.min_overlap` (default 100) of its bases lie in
    intermediate-depth stretches, and the mean depth over those bases is strictly between *lo*·*N* and *hi*·*N*.
 6. **Candidate regions.** Candidate genes on the same sequence whose positions in the gene order differ by
-   at most `candidates.merge_rank_distance` [2] (with 2: adjacent, or one gene in between) are merged into
+   at most `candidates.merge_rank_distance` (default 2; with 2, adjacent or with one gene in between) are merged into
    one region, named `<first gene>-<last gene>`.
 
 ## 4. Flank and allele-group checks
@@ -81,7 +81,7 @@ For each region (code: `positions.analyze_candidates`):
 4. **Anchors.** For each assembly, the outermost upstream and outermost downstream flank gene that one of
    its alignments fully covers (with aligned length at least *r* times the gene) are its anchors. The
    anchors must lie on the same contig, and the distance between them must differ from the reference
-   distance by less than `flanks.max_interval_difference_pct` [250] %. Assemblies that fail are not
+   distance by less than `flanks.max_interval_difference_pct` (default 250 %). Assemblies that fail are not
    counted.
 5. **Group sizes.** The region is kept when both groups have at least one assembly (`empty allele group`),
    at least *a*·*N* assemblies have anchors (`too few assemblies`), and each group has at least *g*·*N*
@@ -94,16 +94,16 @@ Every dropped region is written to `results/dropped_candidate_regions.tsv` with 
 For each kept region:
 
 1. Using the anchor coordinates, the region plus *e* on each side is extracted from up to *m* randomly drawn
-   assemblies per group (random seed `seed` [42]) and from the reference, and annotated with AUGUSTUS.
+   assemblies per group (random seed `seed`, default 42) and from the reference, and annotated with AUGUSTUS.
 2. clinker draws the gene order of these sequences (`results/clinker_results/`), linking genes with a
-   protein identity of at least `clinker.identity_visualization` [0.3].
+   protein identity of at least `clinker.identity_visualization` (default 0.3).
 3. Up to *s* assemblies per group in total are compared with clinker at the identity cut-off
-   `clinker.identity_data` [0.01]. Starting next to the region and moving outwards, the first reference
-   gene with an identity of at least `interpro.high_threshold` [0.85] in at least a fraction
-   `interpro.ratio_threshold` [0.6] of the assemblies of both groups is the conserved anchor on that side;
-   up to `interpro.max_reference_gene_tries` [4] genes are tried per side. The genes between the two
+   `clinker.identity_data` (default 0.01). Starting next to the region and moving outwards, the first reference
+   gene with an identity of at least `interpro.high_threshold` (default 0.85) in at least a fraction
+   `interpro.ratio_threshold` (default 0.6) of the assemblies of both groups is the conserved anchor on that side;
+   up to `interpro.max_reference_gene_tries` (default 4) genes are tried per side. The genes between the two
    anchors in each assembly are the idiomorph genes.
-4. Their proteins are annotated with InterProScan (databases `interpro.applications` [Pfam]), and the
+4. Their proteins are annotated with InterProScan (databases `interpro.applications`, default Pfam), and the
    domains are tabulated per region and allele group (`results/interpro_annotation.xlsx`).
 
 ## 6. Known limitations
@@ -121,7 +121,7 @@ From the thesis:
 Found in this project:
 
 - **Only the reference allele is seen.** The groups are "like the reference" against "everything else".
-  If the reference allele is rare (below 0.2 N) or nearly fixed, the locus is not found.
+  If the reference allele is rare (below *lo*·*N*, default 0.2 *N*) or nearly fixed (above *hi*·*N*), the locus is not found.
 - **Long merged regions.** Depth is counted per base, but the reference group needs one alignment over the
   whole region. In long regions (tens of kb, several genes) an indel or contig break splits the alignment,
   and strains with the reference allele end up in the divergent group. Such regions either fail the
@@ -133,7 +133,7 @@ Found in this project:
 - **Assembly list.** Every assembly counts towards N. A misassigned assembly (in phase 4 an NCBI
   *A. fumigatus* entry that aligned to 0.02 % of the reference) or a set of near-identical strains (clones,
   serial isolates) shifts the depth window and the group counts. Check the list before running
-  ([user_guide.md, 2.1](user_guide.md#21-assembly-list)).
+  ([user_guide.md, 2.1](user_guide.md#21-assemblies)).
 - **Small N.** With N = 10 one assembly per group is enough to pass the group-size check, so results are
   noisy. The thesis found 75-80 % sensitivity with about 30 genomes and 80-90 % with more than 100.
 

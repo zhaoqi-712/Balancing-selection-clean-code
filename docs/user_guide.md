@@ -56,15 +56,14 @@ On the GWU Pegasus cluster, `scripts/pegasus/setup_env.sh` creates both environm
 
 ## 2. Prepare a run
 
-A run needs two files: a list of assembly accessions and a YAML configuration.
+A run needs the assemblies (an accession list to download, or a folder of FASTA files) and a YAML
+configuration.
 
-### 2.1 Assembly list
+### 2.1 Assemblies
 
-A text file with one NCBI assembly accession per line (`GCA_...` or `GCF_...`), for example
+**From NCBI** (`assembly_source: ncbi`, the default): a text file with one NCBI assembly accession per line
+(`GCA_...` or `GCF_...`), given as `assembly_list`, for example
 [`data/accessions/aspergillus_fumigatus_test10.txt`](../data/accessions/aspergillus_fumigatus_test10.txt).
-The number of lines is N, which sets all depth thresholds, so every assembly should be the same species
-as the reference.
-
 The list is written by hand: `balsel` never chooses assemblies itself, so the list file fully defines the
 input genomes (its md5 is part of the resume fingerprint). `scripts/select_assemblies.py` is an optional
 helper that drafts such a list from NCBI metadata. It ranks assemblies by assembly
@@ -80,37 +79,51 @@ python scripts/select_assemblies.py af_report.jsonl --n 49 \
 python scripts/select_assemblies.py --help     # all options
 ```
 
-Check the selection before running (see [method.md, section 6](method.md#6-known-limitations)): remove
+**From a local folder** (`assembly_source: local`): a folder with one FASTA file per assembly (`.fna`,
+`.fa`, `.fasta` or `.fas`, optionally `.gz`), given as `assembly_folder`. The files are numbered
+`LOC_000001.1`, `LOC_000002.1`, ... in name order; these IDs appear in the results, and
+`genome_accessions/local_assemblies.tsv` in the run folder says which file each ID is.
+
+In both cases N, the number of assemblies, sets all depth thresholds, so every assembly should be the same
+species as the reference. Check the selection before running (see [method.md, section 6](method.md#6-known-limitations)): remove
 near-identical strains (clones, serial isolates), look for assemblies that are much shorter or longer than
 the reference, and watch for a few BioProjects dominating the list.
 
 ### 2.2 Configuration
 
-Four settings are required, and `assembly_list` is usually given too:
+Three settings are always required: `species`, `augustus_species` and `base_path`. Then two switches say
+where the inputs come from, and each switch decides which other settings are needed:
+
+| input | `ncbi` (default): download by ID | `local`: files on disk |
+|---|---|---|
+| reference: `reference_source` | `reference_genome`: RefSeq accession (required) | `reference_fasta` and `reference_gff`: paths (required); `reference_genome`: optional short name |
+| assemblies: `assembly_source` | `assembly_list`: path to the accession list | `assembly_folder`: path to the folder of FASTA files |
+
+A setting of the other source (for example `reference_fasta` while `reference_source` is `ncbi`) stops the
+run with a message that names the switch to change.
 
 ```yaml
 species: aspergillus_fumigatus          # output folder name
-reference_genome: GCF_000002655.1       # RefSeq assembly with a GFF annotation
 augustus_species: aspergillus_fumigatus # AUGUSTUS species model (augustus --species=help)
 base_path: /path/to/output              # results go to <base_path>/<species>/
+
+# reference from NCBI (the default) ...
+reference_genome: GCF_000002655.1       # RefSeq assembly with a GFF3 annotation
+# ... or from local files
+# reference_source: local
+# reference_fasta: /path/to/genome.fna
+# reference_gff: /path/to/annotation.gff3  # GFF3; CDS features need annotation.id_label_ref and annotation.protein_id_label
+
+# assemblies from NCBI (the default) ...
 assembly_list: data/accessions/aspergillus_fumigatus_test10.txt
+# ... or from a local folder
+# assembly_source: local
+# assembly_folder: /path/to/assemblies/
 ```
 
-The reference can come from NCBI or from local files:
-
-```yaml
-# (a) download: a RefSeq accession with a GFF annotation
-reference_genome: GCF_000002655.1
-
-# (b) local files: reference_genome is then only a short name used in file names
-reference_genome: af293_custom
-reference_fasta: /path/to/genome.fna
-reference_gff: /path/to/annotation.gff3   # GFF3; CDS features need annotation.id_label_ref and annotation.protein_id_label
-```
-
-Give `reference_fasta` and `reference_gff` together. The run stops if the GFF names none of the FASTA's
-sequences. Local files are copied into the run folder under the same names a download would use. The
-assemblies themselves are always downloaded with `datasets` from the accession list.
+A local reference is copied into the run folder under the names a download would use; the run stops if
+its GFF names none of the FASTA's sequences. The [parameter guide](parameters.md#1-run-and-input-files) has
+the details and all four combinations.
 
 Every other setting has a default in
 [`src/balsel/default_config.yml`](../src/balsel/default_config.yml). The defaults equal the settings of
@@ -222,7 +235,8 @@ Measured on Pegasus with 8 CPUs (A. *fumigatus*, 29 Mb genome):
 AUGUSTUS on the reference takes about 45 minutes regardless of N. The steps after `tables` scale with
 the number of kept regions; most of that time is AUGUSTUS on the extracted sequences and InterProScan.
 Disk use is about 4.7 GB for N = 50 and 6.5 GB for N = 100. The number of assemblies drawn per allele
-group for the plots and InterPro is fixed, so N mainly affects `download` and `align`.
+group for the plots and InterPro (*m* and *s*, default 7 and 15) does not depend on N, so N mainly affects
+`download` and `align`.
 
 ## 4. Outputs
 
