@@ -94,6 +94,22 @@ base_path: /path/to/output              # results go to <base_path>/<species>/
 assembly_list: data/accessions/aspergillus_fumigatus_test10.txt
 ```
 
+The reference can come from NCBI or from local files:
+
+```yaml
+# (a) download: a RefSeq accession with a GFF annotation
+reference_genome: GCF_000002655.1
+
+# (b) local files: reference_genome is then only a short name used in file names
+reference_genome: af293_custom
+reference_fasta: /path/to/genome.fna
+reference_gff: /path/to/annotation.gff3   # GFF3; CDS features need annotation.id_label_ref and annotation.protein_id_label
+```
+
+Give `reference_fasta` and `reference_gff` together. The run stops if the GFF names none of the FASTA's
+sequences. Local files are copied into the run folder under the same names a download would use. The
+assemblies themselves are always downloaded with `datasets` from the accession list.
+
 Every other setting has a default in
 [`src/balsel/default_config.yml`](../src/balsel/default_config.yml). The defaults equal the settings of
 the thesis. A config only lists what it changes, and unknown keys are rejected, so typos fail early.
@@ -103,10 +119,12 @@ Relative paths are relative to the directory `balsel` is started from.
 
 | setting | default | meaning |
 |---|---|---|
+| `reference_fasta` / `reference_gff` | none | local reference genome and GFF3 annotation instead of a download |
 | `seed` | 42 | seed for the random draws of assemblies for clinker and InterPro |
 | `annotation.type_ref` | `mRNA` | GFF feature type used from the RefSeq annotation; the run stops if the GFF has none |
 | `annotation.type_augustus` | `transcript` | GFF feature type used from the AUGUSTUS annotation; the run stops if there is none |
 | `annotation.id_label_ref` | `locus_tag` | attribute that names a RefSeq gene; the run stops if no feature has it |
+| `annotation.protein_id_label` | `protein_id` | attribute of the reference CDS features that holds the protein ID |
 | `annotation.key_words` | none | optional words a kept GFF line must contain |
 | `alignment.minimap2_preset` | `asm5` | minimap2 preset (about 5 % divergence accepted) |
 | `alignment.minimap2_threads` | minimap2 default | threads for minimap2 (does not change results) |

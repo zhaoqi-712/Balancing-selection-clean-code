@@ -18,6 +18,9 @@ pipeline's output compared with the version before; each of them was approved be
   `flanks.min_depth_fraction` and `flanks.depth_rule` (flank depth cutoff and whether one or both sides must
   reach it; before, the cutoff was `depth.lower_fraction`), `flanks.min_group_fraction` (before,
   `min_alignment_fraction` / 3), `augustus.extra_args` and `interpro.extra_args`.
+- Local reference: `reference_fasta` and `reference_gff` (GFF3) instead of downloading `reference_genome`, and
+  `annotation.protein_id_label` for annotations that do not use NCBI's `protein_id`. Existing runs keep
+  their download step.
 - The run stops with a clear message when `annotation.type_ref` or `annotation.type_augustus` matches no
   GFF feature, or when no RefSeq feature has the `annotation.id_label_ref` attribute.
 
