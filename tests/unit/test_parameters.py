@@ -146,3 +146,86 @@ def test_interproscan_default_command_unchanged(tmp_path, monkeypatch):
     assert calls[0] == ["interproscan.sh", "-f", "tsv", "-t", "p", "-i", "p.fasta", "--goterms",
                         "-appl", "Pfam", "-b", str(tmp_path / "out")]
     assert calls[1][7:9] == ["--goterms", "-dp"]
+
+
+# --- local reference genome and annotation (Eric, 2026-12-09) -----------------------------------------
+
+FASTA = ">NC_1.1 chromosome 1\nACGTACGTAC\n>NC_2.1\nACGT\n"
+LOCAL_GFF = ("##gff-version 3\n"
+             "NC_1.1\tmaker\tmRNA\t1\t9\t.\t+\t.\tID=AF_1-T;Parent=AF_1;gene=AF_1\n"
+             "NC_1.1\tmaker\tCDS\t1\t9\t.\t+\t0\tID=cds1;Parent=AF_1-T;gene=AF_1;protein=P1\n")
+
+
+def local_files(tmp_path, gff_text=LOCAL_GFF):
+    fasta, gff_file = tmp_path / "ref.fa", tmp_path / "ref.gff3"
+    fasta.write_text(FASTA)
+    gff_file.write_text(gff_text)
+    return fasta, gff_file
+
+
+def test_local_reference_config(tmp_path):
+    fasta, gff_file = local_files(tmp_path)
+    cfg = load_config(write(tmp_path, {**REQ, "reference_fasta": str(fasta), "reference_gff": str(gff_file)}))
+    assert cfg["reference_fasta"] == str(fasta) and cfg["reference_gff"] == str(gff_file)
+    assert load_config(write(tmp_path, REQ))["reference_fasta"] is None
+    with pytest.raises(ConfigError, match="together"):
+        load_config(write(tmp_path, {**REQ, "reference_fasta": str(fasta)}))
+    with pytest.raises(ConfigError, match="not found"):
+        load_config(write(tmp_path, {**REQ, "reference_fasta": str(fasta), "reference_gff": "/nope.gff3"}))
+
+
+def test_copy_reference_uses_download_names(tmp_path):
+    from balsel import download
+    fasta, gff_file = local_files(tmp_path)
+    out = tmp_path / "ref_dir"
+    got = download.copy_reference("myref", str(fasta), str(gff_file), str(out))
+    assert got == (str(out / "myref_genomic.fna"), str(out / "myref_genomic.gff"))
+    assert (out / "myref_genomic.fna").read_text() == FASTA
+    bad = tmp_path / "bad.gff3"
+    bad.write_text(LOCAL_GFF.replace("NC_1.1", "chr1"))
+    with pytest.raises(RuntimeError, match="names none of the sequences"):
+        download.copy_reference("myref", str(fasta), str(bad), str(out))
+
+
+def test_download_fingerprint_unchanged_without_local_files(tmp_path):
+    """Runs made before reference_fasta/reference_gff existed must not redo the download step."""
+    from balsel import pipeline
+    acc = tmp_path / "acc.txt"
+    acc.write_text("GCA_1.1\n")
+    cfg = load_config(write(tmp_path, {**REQ, "assembly_list": str(acc)}))
+    step = pipeline.STEPS[0]
+    old = pipeline.Step(step.name, step.description, step.func, step.outputs,
+                        ["species", "reference_genome", "assembly_list"])
+    assert pipeline.step_fingerprint(step, cfg) == pipeline.step_fingerprint(old, cfg)
+
+    fasta, gff_file = local_files(tmp_path)
+    cfg_local = load_config(write(tmp_path, {**REQ, "assembly_list": str(acc), "reference_fasta": str(fasta),
+                                             "reference_gff": str(gff_file)}))
+    moved = tmp_path / "moved"
+    moved.mkdir()
+    cfg_moved = dict(cfg_local, reference_fasta=str(moved / "ref.fa"), reference_gff=str(moved / "ref.gff3"))
+    (moved / "ref.fa").write_text(FASTA)
+    (moved / "ref.gff3").write_text(LOCAL_GFF)
+    fp = pipeline.step_fingerprint(step, cfg_local)
+    assert fp != pipeline.step_fingerprint(step, cfg)
+    assert fp == pipeline.step_fingerprint(step, cfg_moved)           # same content, other folder
+    (moved / "ref.gff3").write_text(LOCAL_GFF + "NC_2.1\tmaker\tmRNA\t1\t3\t.\t+\t.\tID=x;gene=x\n")
+    assert fp != pipeline.step_fingerprint(step, cfg_moved)           # content changed
+
+
+def test_id_table_with_other_attribute_names(tmp_path):
+    _, gff_file = local_files(tmp_path)
+    out = tmp_path / "ids.csv"
+    gff.create_id_table(str(gff_file), str(out), id_label="gene", protein_label="protein")
+    assert out.read_text().splitlines() == ["protein_id,gene_id,mrna_id", "P1,AF_1,AF_1-T"]
+    with pytest.raises(gff.AnnotationError, match="annotation.protein_id_label"):
+        gff.create_id_table(str(gff_file), str(out), id_label="gene", protein_label="protein_id")
+
+
+def test_id_table_ncbi_parent_unchanged(tmp_path):
+    ncbi = tmp_path / "ncbi.gff"
+    ncbi.write_text("NC_1.1\tRefSeq\tCDS\t1\t9\t.\t+\t0\tID=cds-XP_1.1;Parent=rna-XM_1.1;"
+                    "locus_tag=AFUA_1G00100;protein_id=XP_1.1\n")
+    out = tmp_path / "ids.csv"
+    gff.create_id_table(str(ncbi), str(out))
+    assert out.read_text().splitlines()[1] == "XP_1.1,AFUA_1G00100,XM_1.1"
