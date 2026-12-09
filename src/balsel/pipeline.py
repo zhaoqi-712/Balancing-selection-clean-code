@@ -6,6 +6,7 @@ step runs, every later step runs too.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -254,6 +255,23 @@ def _get(cfg: dict, dotted: str):
     return value
 
 
+# Settings added or removed since the first runs, per earlier version (oldest last). A fingerprint written
+# by an earlier version is still accepted while the settings added since then keep their defaults, which
+# give the same results.
+EARLIER_VERSIONS = [
+    {   # phase 5 up to 70ce73b
+        "added": {"annotation.protein_id_label": "protein_id", "flanks.group_by": "region",
+                  "flanks.group_min_coverage": 0.9},
+        "removed": {},
+    },
+    {   # phase 3 and 4 (the reported runs)
+        "added": {"flanks.min_depth_fraction": 0.2, "flanks.depth_rule": "either", "flanks.min_group_fraction": 0.1,
+                  "augustus.extra_args": [], "interpro.extra_args": ["--goterms"]},
+        "removed": {"annotation.id_label_augustus": "gene_id"},
+    },
+]
+
+
 # Optional local input files: left out of the fingerprint when not set (so runs made before these
 # settings existed stay valid), and fingerprinted by content when set (so the path does not matter).
 LOCAL_FILE_KEYS = ("reference_fasta", "reference_gff")
@@ -267,11 +285,20 @@ def _md5(path: str) -> str:
     return digest.hexdigest()
 
 
-def step_fingerprint(step: Step, cfg: dict, legacy: bool = False) -> str:
+def step_fingerprint(step: Step, cfg: dict, version: int = 0) -> str:
     """Hash of the settings a step depends on. Local files count by content (md5), not by path, so the
     same file reached through another path (e.g. /scratch vs /gpfs/.../scratch) is not a change.
-    ``legacy=True`` gives the hash of earlier versions, which also included the assembly_list path."""
-    data = {k: _get(cfg, k) for k in step.config_keys}
+    ``version`` > 0 gives the hash an earlier version (EARLIER_VERSIONS[version - 1]) would have written:
+    it includes the assembly_list path and has the settings of that time."""
+    legacy = version > 0
+    data = copy.deepcopy({k: _get(cfg, k) for k in step.config_keys})
+    for earlier in EARLIER_VERSIONS[:version]:
+        for key, default in earlier["added"].items():
+            _pop_setting(data, key, default)
+        for key, value in earlier["removed"].items():
+            section, name = key.split(".")
+            if isinstance(data.get(section), dict):
+                data[section][name] = value
     for key in LOCAL_FILE_KEYS:
         if key in data:
             path = data.pop(key)
@@ -297,6 +324,17 @@ def step_fingerprint(step: Step, cfg: dict, legacy: bool = False) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
+def _pop_setting(data: dict, key: str, default) -> None:
+    """Remove ``key`` ("section.name") from the fingerprint data if it has the value ``default``."""
+    if key in data:
+        if data[key] == default:
+            del data[key]
+        return
+    section, name = key.split(".")
+    if isinstance(data.get(section), dict) and name in data[section] and data[section][name] == default:
+        del data[section][name]
+
+
 def _state_path(p: Paths, step: Step) -> str:
     return os.path.join(p.state_dir, f"{step.name}.json")
 
@@ -308,7 +346,8 @@ def step_is_current(step: Step, ctx: Context) -> tuple[bool, str]:
     with open(path) as fh:
         state = json.load(fh)
     # a fingerprint written by an earlier version is still accepted, so existing runs are not redone
-    if state.get("fingerprint") not in (step_fingerprint(step, ctx.cfg), step_fingerprint(step, ctx.cfg, legacy=True)):
+    accepted = [step_fingerprint(step, ctx.cfg, version) for version in range(len(EARLIER_VERSIONS) + 1)]
+    if state.get("fingerprint") not in accepted:
         return False, "settings changed"
     missing = [o for o in step.outputs(ctx.paths) if not os.path.exists(o)]
     if missing:

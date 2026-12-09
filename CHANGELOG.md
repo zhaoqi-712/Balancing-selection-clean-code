@@ -46,6 +46,10 @@ pipeline's output compared with the version before; each of them was approved be
 - Resume: the `download` fingerprint no longer includes the assembly list path, only its md5, so the same
   list reached through another path does not rerun the whole pipeline. Fingerprints of earlier versions are
   still accepted, so existing runs are not redone.
+- Resume: runs made by earlier versions (the phase 3 and 4 runs, and phase 5 before the input switches)
+  are no longer redone from `annotate_reference` or `regions` because settings were added since; their
+  fingerprints are accepted while the new settings keep their defaults. Checked against fingerprints
+  computed with commits 7b418dd and 70ce73b.
 - The reference annotation drawn in the clinker plots now uses `annotation.type_ref` and
   `annotation.id_label_ref` instead of a fixed `mRNA` / `locus_tag`, so a local GFF3 works the same way.
   Same output with the defaults.
