@@ -272,6 +272,9 @@ the number of kept regions; most of that time is AUGUSTUS on the extracted seque
 To shorten it, set `augustus.workers` to the number of CPUs of the job (and `interpro.workers` to
 what the memory allows, about 15 GB each). These settings only change how many runs happen at the same
 time, not the results, and a finished run is not redone when they change.
+On the 11 *A. fumigatus* genomes with 8 CPUs, `augustus.workers: 8` cut
+`sequences` from 1513 to 306 s and `interpro_sequences` from 340 to 70 s, with every output file identical
+to the run with 1 (SLURM job 139035511).
 Disk use is about 4.7 GB for N = 50 and 6.5 GB for N = 100. The number of assemblies drawn per allele
 group for the plots and InterPro (*m* and *s*, default 7 and 15) does not depend on N, so N mainly affects
 `download` and `align`.
