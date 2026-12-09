@@ -212,8 +212,10 @@ the settings the step depends on, its run time and the `balsel` version. Input f
 a local reference) count by content (md5), not by path, so the same file reached through another path,
 such as `/scratch/...` and `/gpfs/.../scratch/...`, does not trigger a rerun. Fingerprints written by
 earlier versions (which also held the assembly list path, and lacked the settings added since) are still
-accepted while those newer settings keep their defaults, so the reported runs can be resumed; for a copy of
-such a run, keep `assembly_list` pointing at the original file. On the next run a step is skipped when that file exists, the fingerprint matches and its outputs
+accepted while those newer settings keep their defaults, so the reported runs can be resumed. Those older
+fingerprints contain the assembly list's full path, so the first resume must use the same path (run from the
+original folder, or give `assembly_list` as the original absolute path); that run rewrites the state files
+with current fingerprints, and after it the path no longer matters. On the next run a step is skipped when that file exists, the fingerprint matches and its outputs
 exist. As soon as one step runs, all later steps run too. The settings of each run are saved in
 `.balsel/config_used.yml`.
 

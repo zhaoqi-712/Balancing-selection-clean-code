@@ -425,6 +425,12 @@ def test_runs_of_earlier_versions_are_not_redone(version):
         with open(os.path.join(ctx.paths.state_dir, f"{step.name}.json"), "w") as fh:
             json.dump({"step": step.name, "fingerprint": EARLIER_FINGERPRINTS[version][step.name]}, fh)
         assert pipeline.step_is_current(step, ctx) == (True, "done"), step.name
+    # a run updates the states to the current fingerprints (nothing reruns), so a later run from another
+    # folder, where the assembly_list path differs, still finds every step done
+    assert {status for _, status in pipeline.run_pipeline(cfg)} == {"skipped"}
+    for step in pipeline.STEPS:
+        with open(os.path.join(ctx.paths.state_dir, f"{step.name}.json")) as fh:
+            assert json.load(fh)["fingerprint"] == pipeline.step_fingerprint(step, cfg)
     # a changed setting is still noticed
     changed = load_config(f"{FP_BASE}/c.yml")
     changed["flanks"]["group_by"] = "coverage"

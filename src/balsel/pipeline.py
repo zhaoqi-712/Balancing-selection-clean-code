@@ -355,6 +355,21 @@ def step_is_current(step: Step, ctx: Context) -> tuple[bool, str]:
     return True, "done"
 
 
+def upgrade_state(step: Step, ctx: Context) -> None:
+    """Rewrite the state of a done step whose fingerprint came from an earlier version with the current
+    fingerprint, so later runs no longer depend on what earlier versions hashed (e.g. the assembly_list path)."""
+    path = _state_path(ctx.paths, step)
+    with open(path) as fh:
+        state = json.load(fh)
+    current = step_fingerprint(step, ctx.cfg)
+    if state.get("fingerprint") != current:
+        state["earlier_fingerprint"] = state.get("fingerprint")
+        state["fingerprint"] = current
+        with open(path, "w") as fh:
+            json.dump(state, fh, indent=2)
+        log.info("[%s] state from an earlier version updated", step.name)
+
+
 def _safe_remove(path: str, main: str) -> None:
     real, root = os.path.realpath(path), os.path.realpath(main)
     if not real.startswith(root + os.sep):
@@ -397,11 +412,15 @@ def run_pipeline(cfg: dict, from_step: str | None = None, to_step: str | None = 
         if idx < start_idx:
             if not current:
                 raise RuntimeError(f"cannot start at '{from_step}': step '{step.name}' is not done ({reason})")
+            if not dry_run:
+                upgrade_state(step, ctx)
             report.append((step.name, "skipped"))
             continue
         requested = from_step is not None and idx == start_idx
         if current and not rerun_rest and not requested:
             log.info("[%s] up to date, skipped", step.name)
+            if not dry_run:
+                upgrade_state(step, ctx)
             report.append((step.name, "skipped"))
             continue
         if dry_run:
