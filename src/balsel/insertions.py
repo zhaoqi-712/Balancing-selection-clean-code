@@ -264,12 +264,7 @@ def site_window(site: Site, annotation_sorted: dict, up_num: int, down_num: int,
 def regions_between_genes(summary: list[dict]) -> list[str]:
     """Names of the kept regions whose site lies between genes: the InterPro step uses their two named
     (neighbouring) genes as anchors, so that only the inserted genes count as idiomorph genes."""
-    def between(item):
-        if "insertion_location" in item:
-            return item["insertion_location"] == "between genes"
-        # summaries written before "insertion_location" existed: between genes the region is the site itself
-        return int(item["position_info"]["position"]["start"]) == int(item["insertion_site"]["start"])
-    return [item["region_name"] for item in summary if between(item)]
+    return [item["region_name"] for item in summary if item["insertion_location"] == "between genes"]
 
 
 def candidate_sites(sites: list[Site], lower: float, upper: float) -> list[Site]:
@@ -277,9 +272,21 @@ def candidate_sites(sites: list[Site], lower: float, upper: float) -> list[Site]
     return [s for s in sites if lower <= len(s.reference) <= upper]
 
 
+def site_location(site: Site, annotation_augustus: dict, annotation_refseq: dict | None = None) -> str:
+    """"in gene" when an AUGUSTUS or a RefSeq gene contains the site, otherwise "between genes". A site
+    in a RefSeq gene that AUGUSTUS split or missed is in a gene: its region keeps the two neighbouring
+    AUGUSTUS genes as candidate genes (annotated in both groups), not as anchors."""
+    for annotation in (annotation_augustus, annotation_refseq or {}):
+        if host_genes(site, annotation.get(site.seq, [])):
+            return "in gene"
+    return "between genes"
+
+
 def analyze_sites(sites: list[Site], annotation_sorted: dict, gene_depth_data: list[dict], bam_path: str,
-                  all_assemblies: list[str], cfg: dict, genome_num: int, dropped_log: list) -> list[dict]:
-    """Flank and group checks of ``positions.analyze_candidates`` for the candidate insertion sites."""
+                  all_assemblies: list[str], cfg: dict, genome_num: int, dropped_log: list,
+                  annotation_refseq: dict | None = None) -> list[dict]:
+    """Flank and group checks of ``positions.analyze_candidates`` for the candidate insertion sites.
+    ``annotation_refseq`` (RefSeq genes, sorted) is used only to decide whether a site lies in a gene."""
     fl = cfg["flanks"]
     up_num, down_num = int(fl["upstream_genes"]), int(fl["downstream_genes"])
     flank_cutoff = genome_num * fl["min_depth_fraction"]
@@ -317,7 +324,7 @@ def analyze_sites(sites: list[Site], annotation_sorted: dict, gene_depth_data: l
         if not positions.group_sizes_ok(name, loci, minimal_alignment, minimal_group, drop):
             continue
         seen[name] = site.name
-        location = "in gene" if host_genes(site, annotation_sorted.get(site.seq, [])) else "between genes"
+        location = site_location(site, annotation_sorted, annotation_refseq)
         summary.append({"region_name": name, "position_info": window, "up_down_loci": loci,
                         "insertion_site": site.row if hasattr(site, "row") else site_row(site),
                         "insertion_location": location})

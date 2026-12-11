@@ -112,7 +112,9 @@ bases (code: `insertions.py`):
    All sites: `insertions/insertion_calculation/insertion_sites.tsv`.
 4. **Region.** A site inside a gene becomes the region of that gene (named after the gene), as a
    candidate gene would; a site between genes is a region of its own, named `<gene before>-<gene after>`, and
-   those two genes are the first flank genes. When two sites give the same region, the one whose number of
+   those two genes are the first flank genes. A site counts as inside a gene when an AUGUSTUS or a RefSeq
+   gene contains it; when only a RefSeq gene does (AUGUSTUS split or missed it), the two neighbouring
+   AUGUSTUS genes stand for the host gene. When two sites give the same region, the one whose number of
    reference assemblies is closest to *N*/2 is kept, the other is dropped (`same region as another site`).
 5. **Flank and group checks** as in section 4, with one difference: the reference group is the reference
    assemblies of step 3, the divergent group every other assembly (as in the depth analysis). Assemblies
@@ -124,7 +126,8 @@ bases (code: `insertions.py`):
    anchors (the anchor search starts at them, not one gene further out), and the idiomorph genes are only
    the genes predicted inside the insertion. The reference group then has no gene there (`no_gene`). In the
    result table these regions have no `RefSeq_genes`; their neighbours are listed as `flanking_genes`.
-   For a site inside a gene the host gene is the candidate gene, as in the depth analysis. Up to
+   For a site inside a gene the host gene (or, for a RefSeq host, the two neighbouring AUGUSTUS genes) is
+   the candidate gene, annotated in both groups, as in the depth analysis. Up to
    `insertions.max_reference_gene_tries` (default 5) genes are tried per side; regions without an anchor
    are listed in `insertions/results/regions_without_anchor.tsv` with the side that failed.
 

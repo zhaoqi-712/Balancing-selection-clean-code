@@ -224,9 +224,6 @@ def test_insertion_steps_write_to_their_own_folder(tmp_path):
     assert row["flanking_genes"] == "['TST_00010', 'TST_00011']"
     summary = json.load(open(q.summary_json))
     assert insertions.regions_between_genes(summary) == ["g10.t1-g11.t1"]
-    for item in summary:
-        del item["insertion_location"]
-    assert insertions.regions_between_genes(summary) == ["g10.t1-g11.t1"]
     assert (row["min_insertion_length"], row["max_insertion_length"]) == (1500, 2000)
     assert not os.path.exists(p.results) and not os.path.exists(p.summary_json)
     # the later steps (sequences ... interpro) of the insertion analysis use the insertion folder too
@@ -241,3 +238,13 @@ def test_insertion_steps_are_off_by_default():
     from balsel import pipeline
     cfg = default_config()
     assert not any(s.enabled(cfg) for s in pipeline.STEPS if s.name.startswith("insertion"))
+
+
+def test_site_in_refseq_gene_between_augustus_genes_is_in_gene():
+    # AUGUSTUS has g10 and g11; a RefSeq gene spans both (AUGUSTUS split it): the site is in a gene
+    augustus = make_annotation()
+    refseq = {"chr1": [{"seq_ID": "chr1", "start": 10000, "end": 11500, "id": "AFUA_X", "rank": 1}]}
+    site = insertions.Site("chr1", SITE, SITE)
+    assert insertions.site_location(site, augustus) == "between genes"
+    assert insertions.site_location(site, augustus, refseq) == "in gene"
+    assert insertions.site_location(insertions.Site("chr1", 10200, 10200), augustus) == "in gene"

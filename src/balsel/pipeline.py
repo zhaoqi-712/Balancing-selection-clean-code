@@ -239,8 +239,9 @@ def step_insertion_regions(ctx: Context) -> None:
     log.info("Insertion sites with %.2f-%.2f reference assemblies: %d", ctx.lower_limit, ctx.upper_limit, len(sites))
     gene_depth = merge.read_depth_table(p.gene_depth)
     dropped: list[dict] = []
+    refseq_sorted, _ = ctx.annotation_refseq()
     summary = insertions.analyze_sites(sites, augustus_sorted, gene_depth, p.bam, ctx.assemblies, ctx.cfg,
-                                       ctx.genome_num, dropped)
+                                       ctx.genome_num, dropped, refseq_sorted)
     positions.save_json(summary, p.summary_json)
     os.makedirs(p.results, exist_ok=True)
     tables.write_dropped_regions(dropped, p.dropped_regions_tsv)

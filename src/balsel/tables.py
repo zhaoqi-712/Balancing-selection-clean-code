@@ -187,21 +187,29 @@ def statistics(paths, genome_num: int) -> None:
 
 def final_insertions(summary: list[dict], genome_num: int, annotation_refseq: dict, cds_dict: dict,
                      lengths: dict) -> list[dict]:
-    """One row per kept insertion region. "RefSeq_genes" (the candidate genes, read by the InterPro table)
-    are the RefSeq genes that contain the site; between genes there are none, and "flanking_genes" lists
-    the RefSeq genes that overlap the two neighbouring AUGUSTUS genes."""
+    """One row per kept insertion region. "location" is the one the InterPro step uses (a RefSeq or AUGUSTUS
+    gene contains the site: "in gene"). In a gene, "RefSeq_genes" (the candidate genes, read by the InterPro
+    table) are the RefSeq genes that overlap the region's candidate AUGUSTUS gene(s) or contain the site;
+    between genes there are none, and "flanking_genes" lists the RefSeq genes that overlap the two
+    neighbouring AUGUSTUS genes."""
     rows = []
     for item in summary:
         window = item["position_info"]
         pos = window["position"]
         site = item["insertion_site"]
         seq = pos["seq_ID"]
-        genes, cds = reference_genes_overlapping(annotation_refseq, seq, int(site["start"]), int(site["end"]) + 1,
-                                                 cds_dict)
-        inside = bool(genes)
+        inside = item["insertion_location"] == "in gene"
         left, right = window["upstream_position"][-1], window["downstream_position"][0]
-        flanking = [] if inside else reference_genes_overlapping(annotation_refseq, seq, left["start"], right["end"],
-                                                                 {})[0]
+        if inside:
+            # the region's candidate gene(s): the AUGUSTUS host, or the two neighbours around a RefSeq host
+            start, end = (pos["start"], pos["end"]) if pos["end"] - pos["start"] > int(site["end"]) - int(site["start"]) + 1 \
+                else (left["start"], right["end"])
+            genes, cds = reference_genes_overlapping(annotation_refseq, seq, min(start, int(site["start"])),
+                                                     max(end, int(site["end"]) + 1), cds_dict)
+            flanking = []
+        else:
+            genes, cds = [], []
+            flanking = reference_genes_overlapping(annotation_refseq, seq, left["start"], right["end"], {})[0]
         n_ref = int(site["reference_assemblies"])
         rows.append({
             "genomic_region": item["region_name"],
