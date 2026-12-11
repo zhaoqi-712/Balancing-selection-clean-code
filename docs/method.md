@@ -124,7 +124,9 @@ bases (code: `insertions.py`):
    anchors (the anchor search starts at them, not one gene further out), and the idiomorph genes are only
    the genes predicted inside the insertion. The reference group then has no gene there (`no_gene`). In the
    result table these regions have no `RefSeq_genes`; their neighbours are listed as `flanking_genes`.
-   For a site inside a gene the host gene is the candidate gene, as in the depth analysis.
+   For a site inside a gene the host gene is the candidate gene, as in the depth analysis. Up to
+   `insertions.max_reference_gene_tries` (default 5) genes are tried per side; regions without an anchor
+   are listed in `insertions/results/regions_without_anchor.tsv` with the side that failed.
 
 All outputs of the insertion analysis go to `<base_path>/<species>/insertions/`, with the same layout as the
 depth analysis (`results/`, `temp/`, `extract_sequences/`, `interpro_analysis/`, `statistics_data/`,

@@ -153,6 +153,13 @@ def idiomorph_genes(region: str, upstream_gene: str, downstream_gene: str, df_re
                                                          cfg["basic_threshold"], cfg["max_reference_gene_tries"],
                                                          inclusive)
     if not all([up_ref, up_diver, down_ref, down_diver]):
+        failed = [side for side, ok in (("upstream", up_ref and up_diver), ("downstream", down_ref and down_diver))
+                  if not ok]
+        log.warning("%s: no conserved anchor gene %s (up to %d genes tried per side)", region,
+                    " and ".join(failed), cfg["max_reference_gene_tries"])
+        if "anchor_failures" in cfg:
+            cfg["anchor_failures"].append({"genomic_region": region, "failed_side": " and ".join(failed),
+                                           "genes_tried_per_side": cfg["max_reference_gene_tries"]})
         return False
     info = []
     for label, ups, downs, df in (("ref_allele", up_ref, down_ref, df_ref),

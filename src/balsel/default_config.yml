@@ -73,6 +73,8 @@ insertions:
   breakpoint_window: 50    # breakpoints within this distance (bp) are one site; also the largest
                            # reference gap or overlap between two alignments of one contig at an insertion,
                            # and the margin a reference alignment must extend past the site
+  max_reference_gene_tries: 5   # InterPro anchor search for insertion regions: genes tried per side
+                           # (interpro.max_reference_gene_tries, default 4, applies to depth regions)
 
 # --- step 4: sequences, clinker, InterPro -----------------------------------------------------------
 extraction:

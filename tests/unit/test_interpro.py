@@ -224,3 +224,27 @@ def test_insertion_between_genes_is_anchored_at_its_neighbours():
     assert genes["R1"] == ["no_gene"] and genes["R2"] == ["no_gene"]
     assert genes["D1"] == ["D1_i1", "D1_i2"]
     assert {i["ref_included"] for i in info} == {"up 0, down 0"}
+
+
+def test_anchor_search_stops_after_max_tries():
+    df_ref, df_diver = insertion_tables()
+    # g4 and g5 are made non-conserved: the downstream anchor is g6, the third gene tried from g4
+    for df in (df_ref, df_diver):
+        df.loc[df["Query_gene"].isin(["g4.t1", "g5.t1"]), "Identity"] = 0.5
+    cfg = dict(default_config()["interpro"], anchor_at_region_genes={"g3.t1-g4.t1"})
+    cfg["max_reference_gene_tries"] = 2
+    assert interpro.idiomorph_genes("g3.t1-g4.t1", "g3", "g4", df_ref, df_diver, cfg) is False
+    cfg["max_reference_gene_tries"] = 3
+    info = interpro.idiomorph_genes("g3.t1-g4.t1", "g3", "g4", df_ref, df_diver, cfg)
+    assert {i["ref_included"] for i in info} == {"up 0, down 2"}
+
+
+def test_anchor_failures_are_recorded():
+    df_ref, df_diver = insertion_tables()
+    for df in (df_ref, df_diver):
+        df.loc[df["Query_gene"].isin(["g4.t1", "g5.t1", "g6.t1"]), "Identity"] = 0.5
+    cfg = dict(default_config()["interpro"], anchor_at_region_genes={"g3.t1-g4.t1"}, anchor_failures=[])
+    cfg["max_reference_gene_tries"] = 5
+    assert interpro.idiomorph_genes("g3.t1-g4.t1", "g3", "g4", df_ref, df_diver, cfg) is False
+    assert cfg["anchor_failures"] == [{"genomic_region": "g3.t1-g4.t1", "failed_side": "downstream",
+                                       "genes_tried_per_side": 5}]
