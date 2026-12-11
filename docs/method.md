@@ -119,9 +119,12 @@ bases (code: `insertions.py`):
    whose contig breaks at the site fall out at the anchor check (no shared contig for both anchors). The
    insertion adds its length to the anchor interval of the divergent group, so insertions longer than
    about 2.5 times the flank span fail `flanks.max_interval_difference_pct`.
-6. **Characterisation** (section 5) runs unchanged on the kept insertion regions. The reference group has
-   no idiomorph genes there, so its InterPro domains are usually "none"; between genes, the two neighbouring
-   genes lie between the conserved anchors and are listed for both groups.
+6. **Characterisation** (section 5) runs on the kept insertion regions with one change for sites between
+   genes: there is no reference gene at the site, so the two neighbouring genes are used as the conserved
+   anchors (the anchor search starts at them, not one gene further out), and the idiomorph genes are only
+   the genes predicted inside the insertion. The reference group then has no gene there (`no_gene`). In the
+   result table these regions have no `RefSeq_genes`; their neighbours are listed as `flanking_genes`.
+   For a site inside a gene the host gene is the candidate gene, as in the depth analysis.
 
 All outputs of the insertion analysis go to `<base_path>/<species>/insertions/`, with the same layout as the
 depth analysis (`results/`, `temp/`, `extract_sequences/`, `interpro_analysis/`, `statistics_data/`,

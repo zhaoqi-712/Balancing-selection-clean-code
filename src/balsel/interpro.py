@@ -89,17 +89,22 @@ def count_similar_genes(df: pd.DataFrame, query_gene: str, threshold: float) -> 
 
 
 def search_anchor_gene(query_gene: str, df_ref: pd.DataFrame, df_diver: pd.DataFrame, orientation: str,
-                       ratio_threshold: float, high_threshold: float, basic_threshold: float, max_tries: int = 4):
+                       ratio_threshold: float, high_threshold: float, basic_threshold: float, max_tries: int = 4,
+                       include_query: bool = False):
     """Walk outwards from the region's first (upstream) or last (downstream) gene and return, for the
     first gene conserved in both groups, the matching gene per assembly (identity >= ``basic_threshold``)
-    and the number of genes tried. Gene names are sorted as text (thesis code)."""
+    and the number of genes tried. Gene names are sorted as text (thesis code).
+
+    ``include_query``: the region's own gene is tried first. Used for insertion sites between genes, where
+    the region is named after the two neighbouring (flank) genes, so that they can be the anchors and only
+    the inserted genes lie between them."""
     local_genes = df_ref["Query_gene"].unique().tolist()
     genes_sorted = sorted(local_genes, reverse=(orientation == "upstream"))
     i = 0
     for i in range(len(genes_sorted)):
         if query_gene in genes_sorted[i]:
             break
-    candidates = genes_sorted[i + 1:]
+    candidates = genes_sorted[i:] if include_query else genes_sorted[i + 1:]
 
     n_ref = len(df_ref["Target_genome"].unique())
     n_diver = len(df_diver["Target_genome"].unique())
@@ -136,12 +141,17 @@ def genes_between(df: pd.DataFrame, assembly: str, up_gene: str, down_gene: str)
 
 def idiomorph_genes(region: str, upstream_gene: str, downstream_gene: str, df_ref: pd.DataFrame,
                     df_diver: pd.DataFrame, cfg: dict):
+    # regions listed in "anchor_at_region_genes" (insertion sites between genes, set by the pipeline) may
+    # use their own named genes as anchors
+    inclusive = region in cfg.get("anchor_at_region_genes", ())
     up_ref, up_diver, up_rank = search_anchor_gene(upstream_gene, df_ref, df_diver, "upstream",
                                                    cfg["ratio_threshold"], cfg["high_threshold"],
-                                                   cfg["basic_threshold"], cfg["max_reference_gene_tries"])
+                                                   cfg["basic_threshold"], cfg["max_reference_gene_tries"],
+                                                   inclusive)
     down_ref, down_diver, down_rank = search_anchor_gene(downstream_gene, df_ref, df_diver, "downstream",
                                                          cfg["ratio_threshold"], cfg["high_threshold"],
-                                                         cfg["basic_threshold"], cfg["max_reference_gene_tries"])
+                                                         cfg["basic_threshold"], cfg["max_reference_gene_tries"],
+                                                         inclusive)
     if not all([up_ref, up_diver, down_ref, down_diver]):
         return False
     info = []

@@ -188,3 +188,39 @@ def test_annotation_table_independent_of_interproscan_row_order(tmp_path):
     assert table.loc[0, "domain_name"] == "['DomA', 'DomB', 'DomC', 'DomA']"
     assert table.loc[0, "assembly_id"] == "['GCA_2.1', 'GCA_5.1', 'GCA_9.1']"
     assert table.loc[0, "assembly_number"] == 3
+
+
+def insertion_tables():
+    """Reference genes g1..g6; the insertion lies between g3 and g4. Reference-group assemblies carry
+    g1..g6; divergent assemblies carry two extra genes (i1, i2) between g3 and g4."""
+    rows = []
+    groups = {"ref_allele": ["R1", "R2"], "diver_allele": ["D1", "D2", "D3"]}
+    for label, accs in groups.items():
+        for acc in accs:
+            order = ["g1", "g2", "g3", "g4", "g5", "g6"]
+            if label == "diver_allele":
+                order = ["g1", "g2", "g3", "i1", "i2", "g4", "g5", "g6"]
+            for target in order:
+                query = target if target.startswith("g") else "g3"
+                ident = 0.99 if target.startswith("g") else 0.1
+                rows.append({"Query_gene": f"{query}.t1", "Target_genome": acc, "Target_label": label,
+                             "Target_gene": f"{acc}_{target}", "Identity": ident})
+    df = pd.DataFrame(rows)
+    return df[df["Target_label"] == "ref_allele"], df[df["Target_label"] == "diver_allele"]
+
+
+def test_insertion_between_genes_is_anchored_at_its_neighbours():
+    df_ref, df_diver = insertion_tables()
+    cfg = dict(default_config()["interpro"])
+    # depth rule: the named genes are candidates, anchors are one gene further out
+    info = interpro.idiomorph_genes("g3.t1-g4.t1", "g3", "g4", df_ref, df_diver, cfg)
+    genes = {i["assembly_ID"]: i["included_genes"] for i in info}
+    assert genes["R1"] == ["R1_g3", "R1_g4"]
+    assert genes["D1"] == ["D1_g3", "D1_i1", "D1_i2", "D1_g4"]
+    # insertion between genes: the named neighbours are the anchors, only the inserted genes are left
+    cfg["anchor_at_region_genes"] = {"g3.t1-g4.t1"}
+    info = interpro.idiomorph_genes("g3.t1-g4.t1", "g3", "g4", df_ref, df_diver, cfg)
+    genes = {i["assembly_ID"]: i["included_genes"] for i in info}
+    assert genes["R1"] == ["no_gene"] and genes["R2"] == ["no_gene"]
+    assert genes["D1"] == ["D1_i1", "D1_i2"]
+    assert {i["ref_included"] for i in info} == {"up 0, down 0"}

@@ -227,12 +227,17 @@ def scan(bam_path: str, breakpoints_out: str, sites_out: str, min_length: int, w
 
 # --- regions around a site ----------------------------------------------------------------------------
 
+def host_genes(site: Site, features: list[dict]) -> list[int]:
+    """Indices of the genes that contain the site."""
+    return [i for i, f in enumerate(features) if f["start"] <= site.start and f["end"] > site.end]
+
+
 def site_window(site: Site, annotation_sorted: dict, up_num: int, down_num: int, feature_type: str):
     """(region name, flank window). Inside a gene the region is that gene (or the genes that contain the
     site), as for a candidate gene; between genes it is the site itself, named "<gene before>-<gene after>",
     and the two neighbouring genes are the first flank genes."""
     features = annotation_sorted.get(site.seq, [])
-    hosts = [i for i, f in enumerate(features) if f["start"] <= site.start and f["end"] > site.end]
+    hosts = host_genes(site, features)
     if hosts:
         first, last = hosts[0], hosts[-1]
         start, end = features[first]["start"], max(features[i]["end"] for i in hosts)
@@ -254,6 +259,17 @@ def site_window(site: Site, annotation_sorted: dict, up_num: int, down_num: int,
         "downstream_position": list(downstream),
     }
     return name, window
+
+
+def regions_between_genes(summary: list[dict]) -> list[str]:
+    """Names of the kept regions whose site lies between genes: the InterPro step uses their two named
+    (neighbouring) genes as anchors, so that only the inserted genes count as idiomorph genes."""
+    def between(item):
+        if "insertion_location" in item:
+            return item["insertion_location"] == "between genes"
+        # summaries written before "insertion_location" existed: between genes the region is the site itself
+        return int(item["position_info"]["position"]["start"]) == int(item["insertion_site"]["start"])
+    return [item["region_name"] for item in summary if between(item)]
 
 
 def candidate_sites(sites: list[Site], lower: float, upper: float) -> list[Site]:
@@ -301,8 +317,10 @@ def analyze_sites(sites: list[Site], annotation_sorted: dict, gene_depth_data: l
         if not positions.group_sizes_ok(name, loci, minimal_alignment, minimal_group, drop):
             continue
         seen[name] = site.name
+        location = "in gene" if host_genes(site, annotation_sorted.get(site.seq, [])) else "between genes"
         summary.append({"region_name": name, "position_info": window, "up_down_loci": loci,
-                        "insertion_site": site.row if hasattr(site, "row") else site_row(site)})
+                        "insertion_site": site.row if hasattr(site, "row") else site_row(site),
+                        "insertion_location": location})
     summary.sort(key=lambda item: (item["position_info"]["position"]["seq_ID"],
                                    item["position_info"]["position"]["start"]))
     log.info("%d insertion regions kept; dropped: %s", len(summary), dropped or "none")

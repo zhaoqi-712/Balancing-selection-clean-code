@@ -259,14 +259,29 @@ def step_insertion_tables(ctx: Context) -> None:
     tables.insertion_statistics(p, p.insertion_sites)
 
 
+def step_insertion_interpro(ctx: Context) -> None:
+    """Step ``interpro`` on the insertion regions; regions between genes are anchored at their two
+    neighbouring genes, so only the inserted genes are annotated (the reference group has none)."""
+    view = ctx.insertion_view()
+    p, ip = view.paths, ctx.cfg["interpro"]
+    ip_regions = {**ip, "anchor_at_region_genes": set(insertions.regions_between_genes(view.summary()))}
+    interpro.transform_clinker_tables(p.clinker_data, p.clinker_transformed)
+    candidate_dict = interpro.all_region_proteins(p.clinker_transformed, p.seq_interpro, p.protein_dir, ip_regions)
+    interpro.run_interproscan_all(p.protein_dir, p.interpro_annotation_dir, ip["applications"], int(ip["workers"]),
+                                  ip["extra_args"])
+    interpro.annotation_table(candidate_dict, p.interpro_annotation_dir,
+                              interpro.refseq_genes_by_region(p.final_candidates_xlsx), p.interpro_xlsx)
+
+
 def _insertions_on(cfg: dict) -> bool:
     return bool(cfg["insertions"]["enabled"])
 
 
 def _insertion_step(step: "Step") -> "Step":
     """A characterisation step of the depth analysis, run again on the insertion regions."""
+    func = step_insertion_interpro if step.name == "interpro" else (lambda ctx, f=step.func: f(ctx.insertion_view()))
     return Step(f"insertion_{step.name}", f"{step.description} (insertion regions)",
-                lambda ctx, f=step.func: f(ctx.insertion_view()),
+                func,
                 lambda p, o=step.outputs: o(p.insertion()), step.config_keys,
                 clean=lambda p, c=step.clean: c(p.insertion()),
                 enabled=lambda cfg, e=step.enabled: _insertions_on(cfg) and e(cfg))

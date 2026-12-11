@@ -8,6 +8,7 @@ base 10750, between g10 and g11. Ten assemblies:
 - C1-C2: a 1.5 kb insertion inside one alignment (CIGAR I), a second insertion haplotype;
 - B1: contig ends at the site (cannot be told apart; not a reference assembly).
 """
+import json
 import os
 
 import pysam
@@ -219,7 +220,13 @@ def test_insertion_steps_write_to_their_own_folder(tmp_path):
     row = table.iloc[0]
     assert (row["reference_assemblies"], row["insertion_assemblies"]) == (3, 6)
     assert (row["ref_group_with_anchors"], row["divergent_group_with_anchors"]) == (3, 6)
-    assert row["location"] == "between genes" and row["RefSeq_genes"] == "['TST_00010', 'TST_00011']"
+    assert row["location"] == "between genes" and row["RefSeq_genes"] == "[]"
+    assert row["flanking_genes"] == "['TST_00010', 'TST_00011']"
+    summary = json.load(open(q.summary_json))
+    assert insertions.regions_between_genes(summary) == ["g10.t1-g11.t1"]
+    for item in summary:
+        del item["insertion_location"]
+    assert insertions.regions_between_genes(summary) == ["g10.t1-g11.t1"]
     assert (row["min_insertion_length"], row["max_insertion_length"]) == (1500, 2000)
     assert not os.path.exists(p.results) and not os.path.exists(p.summary_json)
     # the later steps (sequences ... interpro) of the insertion analysis use the insertion folder too

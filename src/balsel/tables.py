@@ -187,9 +187,9 @@ def statistics(paths, genome_num: int) -> None:
 
 def final_insertions(summary: list[dict], genome_num: int, annotation_refseq: dict, cds_dict: dict,
                      lengths: dict) -> list[dict]:
-    """One row per kept insertion region. "RefSeq_genes" are the RefSeq genes that contain the site, or,
-    between genes, the RefSeq genes that overlap the two neighbouring AUGUSTUS genes (read by the InterPro
-    table like the candidate genes of the depth analysis)."""
+    """One row per kept insertion region. "RefSeq_genes" (the candidate genes, read by the InterPro table)
+    are the RefSeq genes that contain the site; between genes there are none, and "flanking_genes" lists
+    the RefSeq genes that overlap the two neighbouring AUGUSTUS genes."""
     rows = []
     for item in summary:
         window = item["position_info"]
@@ -199,9 +199,9 @@ def final_insertions(summary: list[dict], genome_num: int, annotation_refseq: di
         genes, cds = reference_genes_overlapping(annotation_refseq, seq, int(site["start"]), int(site["end"]) + 1,
                                                  cds_dict)
         inside = bool(genes)
-        if not inside:
-            left, right = window["upstream_position"][-1], window["downstream_position"][0]
-            genes, cds = reference_genes_overlapping(annotation_refseq, seq, left["start"], right["end"], cds_dict)
+        left, right = window["upstream_position"][-1], window["downstream_position"][0]
+        flanking = [] if inside else reference_genes_overlapping(annotation_refseq, seq, left["start"], right["end"],
+                                                                 {})[0]
         n_ref = int(site["reference_assemblies"])
         rows.append({
             "genomic_region": item["region_name"],
@@ -213,6 +213,7 @@ def final_insertions(summary: list[dict], genome_num: int, annotation_refseq: di
             "location": "in gene" if inside else "between genes",
             "RefSeq_genes": genes,
             "RefSeq_CDS": cds,
+            "flanking_genes": flanking,
             "reference_assemblies": n_ref,
             "insertion_assemblies": int(site["insertion_assemblies"]),
             "reference_ratio (%)": n_ref * 100 / genome_num,
