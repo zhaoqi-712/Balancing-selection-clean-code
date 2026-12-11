@@ -18,7 +18,10 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
-from . import __version__, augustus, clinker, depth, download, gff, interpro, merge, positions, sequences, tables
+import pandas as pd
+
+from . import (__version__, augustus, clinker, depth, download, gff, insertions, interpro, merge, positions,
+               sequences, tables)
 from .log import get_logger
 from .paths import Paths
 
@@ -66,6 +69,15 @@ class Context:
                 self.paths.region_depth, self.lower_limit, self.upper_limit, augustus_by_id,
                 c["min_gene_length"], c["min_overlap"], c["merge_rank_distance"])
         return self._cache["candidates"]
+
+    def insertion_view(self) -> "Context":
+        """The same run with the insertion analysis paths (``Paths.insertion``); shares the annotations."""
+        if "insertion_view" not in self._cache:
+            view = copy.copy(self)
+            view.paths = self.paths.insertion()
+            view._cache = {k: v for k, v in self._cache.items() if k in ("refseq", "augustus")}
+            self._cache["insertion_view"] = view
+        return self._cache["insertion_view"]
 
     def summary(self):
         if "summary" not in self._cache:
@@ -209,6 +221,81 @@ def _interpro_on(cfg: dict) -> bool:
     return bool(cfg["interpro"]["enabled"])
 
 
+# --- insertion analysis (insertions.enabled): outputs under <main>/insertions/ ------------------------------
+
+def step_insertion_sites(ctx: Context) -> None:
+    p, ins = ctx.paths, ctx.cfg["insertions"]
+    insertions.scan(p.bam, p.insertion_breakpoints, p.insertion_sites, int(ins["min_length"]),
+                    int(ins["breakpoint_window"]))
+
+
+def step_insertion_regions(ctx: Context) -> None:
+    view = ctx.insertion_view()
+    p = view.paths
+    ann = ctx.cfg["annotation"]
+    gff.create_id_table(p.gff_refseq, p.id_dict, ann["id_label_ref"], "CDS", ann["protein_id_label"])
+    augustus_sorted, _ = ctx.annotation_augustus()
+    sites = insertions.candidate_sites(insertions.read_sites(p.insertion_sites), ctx.lower_limit, ctx.upper_limit)
+    log.info("Insertion sites with %.2f-%.2f reference assemblies: %d", ctx.lower_limit, ctx.upper_limit, len(sites))
+    gene_depth = merge.read_depth_table(p.gene_depth)
+    dropped: list[dict] = []
+    refseq_sorted, _ = ctx.annotation_refseq()
+    summary = insertions.analyze_sites(sites, augustus_sorted, gene_depth, p.bam, ctx.assemblies, ctx.cfg,
+                                       ctx.genome_num, dropped, refseq_sorted)
+    positions.save_json(summary, p.summary_json)
+    os.makedirs(p.results, exist_ok=True)
+    tables.write_dropped_regions(dropped, p.dropped_regions_tsv)
+    view._cache["summary"] = positions.load_json(p.summary_json)
+
+
+def step_insertion_tables(ctx: Context) -> None:
+    view = ctx.insertion_view()
+    p = view.paths
+    summary = view.summary()
+    refseq_sorted, _ = ctx.annotation_refseq()
+    augustus_sorted, _ = ctx.annotation_augustus()
+    tables.region_genes(summary, refseq_sorted, augustus_sorted, p.region_genes_csv, p.refseq_candidates_txt)
+    cds_dict = gff.csv_to_dict(p.id_dict, "gene_id", "protein_id")
+    rows = tables.final_insertions(summary, ctx.genome_num, refseq_sorted, cds_dict,
+                                   tables.chromosome_lengths(p.ref_fai))
+    tables.save_final_candidates(rows, p.final_candidates_xlsx)
+    tables.insertion_statistics(p, p.insertion_sites)
+
+
+def step_insertion_interpro(ctx: Context) -> None:
+    """Step ``interpro`` on the insertion regions; regions between genes are anchored at their two
+    neighbouring genes, so only the inserted genes are annotated (the reference group has none)."""
+    view = ctx.insertion_view()
+    p, ip = view.paths, ctx.cfg["interpro"]
+    ip_regions = {**ip, "anchor_at_region_genes": set(insertions.regions_between_genes(view.summary())),
+                  "max_reference_gene_tries": int(ctx.cfg["insertions"]["max_reference_gene_tries"]),
+                  "anchor_failures": []}
+    interpro.transform_clinker_tables(p.clinker_data, p.clinker_transformed)
+    candidate_dict = interpro.all_region_proteins(p.clinker_transformed, p.seq_interpro, p.protein_dir, ip_regions)
+    pd.DataFrame(ip_regions["anchor_failures"],
+                 columns=["genomic_region", "failed_side", "genes_tried_per_side"]).to_csv(
+        os.path.join(p.results, "regions_without_anchor.tsv"), sep="\t", index=False)
+    interpro.run_interproscan_all(p.protein_dir, p.interpro_annotation_dir, ip["applications"], int(ip["workers"]),
+                                  ip["extra_args"])
+    interpro.annotation_table(candidate_dict, p.interpro_annotation_dir,
+                              interpro.refseq_genes_by_region(p.final_candidates_xlsx), p.interpro_xlsx)
+
+
+def _insertions_on(cfg: dict) -> bool:
+    return bool(cfg["insertions"]["enabled"])
+
+
+def _insertion_step(step: "Step") -> "Step":
+    """A characterisation step of the depth analysis, run again on the insertion regions."""
+    func = step_insertion_interpro if step.name == "interpro" else (lambda ctx, f=step.func: f(ctx.insertion_view()))
+    keys = step.config_keys + (["insertions.max_reference_gene_tries"] if step.name == "interpro" else [])
+    return Step(f"insertion_{step.name}", f"{step.description} (insertion regions)",
+                func,
+                lambda p, o=step.outputs: o(p.insertion()), keys,
+                clean=lambda p, c=step.clean: c(p.insertion()),
+                enabled=lambda cfg, e=step.enabled: _insertions_on(cfg) and e(cfg))
+
+
 STEPS: list[Step] = [
     Step("download", "download assemblies and reference from NCBI, or copy local files", step_download,
          lambda p: [p.ref_assembly, p.gff_refseq, p.assembly_dir],
@@ -242,6 +329,22 @@ STEPS: list[Step] = [
          lambda p: [p.interpro_xlsx], ["interpro"],
          clean=lambda p: [p.clinker_transformed, p.protein_dir], enabled=_interpro_on),
 ]
+
+_INSERTION_DEPTH_KEYS = ["depth.lower_fraction", "depth.upper_fraction"]
+
+STEPS += [
+    Step("insertion_sites", "insertions relative to the reference: breakpoints and sites", step_insertion_sites,
+         lambda p: [p.insertion_breakpoints, p.insertion_sites], ["insertions.min_length",
+                                                                  "insertions.breakpoint_window"],
+         enabled=_insertions_on),
+    Step("insertion_regions", "insertion sites in the depth window, flanks and allele groups", step_insertion_regions,
+         lambda p: [p.insertion().summary_json, p.insertion().dropped_regions_tsv],
+         _INSERTION_DEPTH_KEYS + ["flanks"], enabled=_insertions_on),
+    Step("insertion_tables", "result tables of the insertion regions", step_insertion_tables,
+         lambda p: [p.insertion().region_genes_csv, p.insertion().final_candidates_xlsx, p.insertion().statistics],
+         clean=lambda p: [p.insertion().statistics], enabled=_insertions_on),
+] + [_insertion_step(s) for s in STEPS if s.name in ("sequences", "clinker_plots", "interpro_sequences",
+                                                       "clinker_data", "interpro")]
 
 STEP_NAMES = [s.name for s in STEPS]
 

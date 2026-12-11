@@ -417,7 +417,8 @@ def test_runs_of_earlier_versions_are_not_redone(version):
     cfg = load_config(f"{FP_BASE}/c.yml")
     ctx = pipeline.Context(cfg)
     os.makedirs(ctx.paths.state_dir, exist_ok=True)
-    for step in pipeline.STEPS:
+    earlier_steps = [s for s in pipeline.STEPS if s.name in EARLIER_FINGERPRINTS[version]]
+    for step in earlier_steps:
         for out in step.outputs(ctx.paths):
             os.makedirs(os.path.dirname(out), exist_ok=True)
             if not os.path.exists(out):
@@ -427,8 +428,11 @@ def test_runs_of_earlier_versions_are_not_redone(version):
         assert pipeline.step_is_current(step, ctx) == (True, "done"), step.name
     # a run updates the states to the current fingerprints (nothing reruns), so a later run from another
     # folder, where the assembly_list path differs, still finds every step done
-    assert {status for _, status in pipeline.run_pipeline(cfg)} == {"skipped"}
-    for step in pipeline.STEPS:
+    # (the insertion steps did not exist then and are off by default)
+    report = dict(pipeline.run_pipeline(cfg))
+    assert {report[s.name] for s in earlier_steps} == {"skipped"}
+    assert {status for name, status in report.items() if name.startswith("insertion")} == {"disabled"}
+    for step in earlier_steps:
         with open(os.path.join(ctx.paths.state_dir, f"{step.name}.json")) as fh:
             assert json.load(fh)["fingerprint"] == pipeline.step_fingerprint(step, cfg)
     # a changed setting is still noticed

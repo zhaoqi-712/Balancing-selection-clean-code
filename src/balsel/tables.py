@@ -181,3 +181,70 @@ def statistics(paths, genome_num: int) -> None:
     for src in (paths.final_candidates_xlsx, paths.region_genes_csv, paths.refseq_candidates_txt):
         shutil.copy(src, paths.statistics)
     log.info("Statistics files written to %s", paths.statistics)
+
+
+# --- insertion analysis (insertions.enabled) --------------------------------------------------------------
+
+def final_insertions(summary: list[dict], genome_num: int, annotation_refseq: dict, cds_dict: dict,
+                     lengths: dict) -> list[dict]:
+    """One row per kept insertion region. "location" is the one the InterPro step uses (a RefSeq or AUGUSTUS
+    gene contains the site: "in gene"). In a gene, "RefSeq_genes" (the candidate genes, read by the InterPro
+    table) are the RefSeq genes that overlap the region's candidate AUGUSTUS gene(s) or contain the site;
+    between genes there are none, and "flanking_genes" lists the RefSeq genes that overlap the two
+    neighbouring AUGUSTUS genes."""
+    rows = []
+    for item in summary:
+        window = item["position_info"]
+        pos = window["position"]
+        site = item["insertion_site"]
+        seq = pos["seq_ID"]
+        inside = item["insertion_location"] == "in gene"
+        left, right = window["upstream_position"][-1], window["downstream_position"][0]
+        if inside:
+            # the region's candidate gene(s): the AUGUSTUS host, or the two neighbours around a RefSeq host
+            start, end = (pos["start"], pos["end"]) if pos["end"] - pos["start"] > int(site["end"]) - int(site["start"]) + 1 \
+                else (left["start"], right["end"])
+            genes, cds = reference_genes_overlapping(annotation_refseq, seq, min(start, int(site["start"])),
+                                                     max(end, int(site["end"]) + 1), cds_dict)
+            flanking = []
+        else:
+            genes, cds = [], []
+            flanking = reference_genes_overlapping(annotation_refseq, seq, left["start"], right["end"], {})[0]
+        n_ref = int(site["reference_assemblies"])
+        rows.append({
+            "genomic_region": item["region_name"],
+            "site": site["site"],
+            "seq_ID": seq,
+            "seq_length": lengths[seq],
+            "site_start": int(site["start"]),
+            "site_end": int(site["end"]),
+            "location": "in gene" if inside else "between genes",
+            "RefSeq_genes": genes,
+            "RefSeq_CDS": cds,
+            "flanking_genes": flanking,
+            "reference_assemblies": n_ref,
+            "insertion_assemblies": int(site["insertion_assemblies"]),
+            "reference_ratio (%)": n_ref * 100 / genome_num,
+            "min_insertion_length": int(float(site["min_length"])),
+            "median_insertion_length": float(site["median_length"]),
+            "max_insertion_length": int(float(site["max_length"])),
+            "ref_group_with_anchors": len(item["up_down_loci"]["ref_up_down_loci"]),
+            "divergent_group_with_anchors": len(item["up_down_loci"]["diver_up_down_loci"]),
+        })
+    return rows
+
+
+def insertion_statistics(paths, sites_tsv: str) -> None:
+    """Copies of the insertion result tables and a histogram of reference assemblies per site."""
+    os.makedirs(paths.statistics, exist_ok=True)
+    counter: Counter = Counter()
+    with open(sites_tsv, encoding="utf-8") as fh:
+        for row in csv.DictReader(fh, delimiter="\t"):
+            counter[int(row["reference_assemblies"])] += 1
+    with open(f"{paths.statistics}/reference_assemblies_per_site_hist.csv", "w") as out:
+        out.write("reference_assemblies,sites\n")
+        for k in sorted(counter):
+            out.write(f"{k},{counter[k]}\n")
+    for src in (paths.final_candidates_xlsx, paths.region_genes_csv, paths.refseq_candidates_txt, sites_tsv):
+        shutil.copy(src, paths.statistics)
+    log.info("Insertion statistics written to %s", paths.statistics)

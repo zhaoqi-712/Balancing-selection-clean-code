@@ -1,0 +1,334 @@
+"""Insertions relative to the reference: breakpoints, insertion sites and their flank analysis.
+
+The depth signal misses a locus where the divergent allele is an insertion: the extra sequence has no
+reference bases, so the depth does not drop. Here the unit is the gap between two reference bases.
+
+1. ``scan_insertions``: every insertion of at least ``min_length`` bp in an assembly, found either as an
+   ``I`` operation in one alignment or as two alignments of one contig (primary and supplementary) that
+   meet on the reference (within ``max_gap`` bp) but are separated on the contig.
+2. ``cluster_sites``: breakpoints of different assemblies within ``window`` bp are one insertion site.
+3. ``site_states``: per site, the **reference** assemblies are those with one alignment that runs through
+   the site (``window`` bp on both sides) without an insertion of at least ``min_length`` there. Like the
+   depth at a reference base, their number is the signal: a site is a candidate when it lies between
+   lo*N and hi*N. Counting the reference assemblies, not the insertion carriers, keeps sites where the
+   carriers have different insertion sequences (several haplotypes).
+4. ``analyze_sites``: the flank and group checks of ``positions``; the divergent group is every assembly
+   that is not a reference assembly, as in the depth analysis.
+"""
+from __future__ import annotations
+
+import csv
+import os
+import statistics
+from dataclasses import dataclass, field
+
+import pysam
+
+from . import positions
+from .log import get_logger
+from .merge import by_id
+
+log = get_logger("insertions")
+
+_CLIP = (4, 5)
+_QUERY_OPS = (0, 1, 7, 8)        # M, I, =, X: consume the query inside the alignment
+_REF_OPS = (0, 2, 3, 7, 8)       # M, D, N, =, X: consume the reference
+
+
+def accession_of(query_name: str) -> str:
+    parts = query_name.split("_")
+    return f"{parts[0]}_{parts[1]}"
+
+
+@dataclass
+class Event:
+    """An insertion of ``length`` bp after reference base ``pos`` (1-based) in one assembly."""
+    accession: str
+    seq: str
+    pos: int
+    length: int
+    kind: str          # "cigar" or "split"
+    contig: str
+
+
+@dataclass
+class Site:
+    seq: str
+    start: int                       # first and last breakpoint (1-based base before the insertion)
+    end: int
+    events: list[Event] = field(default_factory=list)
+    reference: list[str] = field(default_factory=list)
+    insertion: list[str] = field(default_factory=list)
+
+    @property
+    def name(self) -> str:
+        return f"{self.seq}:{self.start}-{self.end}"
+
+    def lengths(self) -> list[int]:
+        """Longest insertion per carrier assembly."""
+        best: dict[str, int] = {}
+        for e in self.events:
+            best[e.accession] = max(best.get(e.accession, 0), e.length)
+        return sorted(best.values())
+
+
+def _contig_interval(read) -> tuple[int, int]:
+    """0-based half-open interval of the aligned part on the forward strand of the contig."""
+    cigar = read.cigartuples
+    lead = cigar[0][1] if cigar[0][0] in _CLIP else 0
+    if len(cigar) > 1 and cigar[0][0] in _CLIP and cigar[1][0] in _CLIP:
+        lead += cigar[1][1]
+    trail = cigar[-1][1] if cigar[-1][0] in _CLIP else 0
+    if len(cigar) > 1 and cigar[-1][0] in _CLIP and cigar[-2][0] in _CLIP:
+        trail += cigar[-2][1]
+    aligned = sum(n for op, n in cigar if op in _QUERY_OPS)
+    total = lead + aligned + trail
+    if read.is_reverse:
+        return total - lead - aligned, total - lead
+    return lead, lead + aligned
+
+
+def cigar_insertions(read, min_length: int) -> list[tuple[int, int]]:
+    """(reference base before the insertion, 1-based; length) for every ``I`` of at least ``min_length``."""
+    out, ref = [], read.reference_start          # ref: 0-based next reference base
+    for op, n in read.cigartuples:
+        if op == 1 and n >= min_length:
+            out.append((ref, n))                 # 0-based next base == 1-based base before
+        if op in _REF_OPS:
+            ref += n
+    return out
+
+
+def scan_insertions(bam_path: str, min_length: int, max_gap: int) -> list[Event]:
+    """All insertions of at least ``min_length`` bp in all assemblies."""
+    events: list[Event] = []
+    segments: dict[str, list] = {}
+    with pysam.AlignmentFile(bam_path, "rb") as bam:
+        for read in bam.fetch(until_eof=True):
+            if read.is_unmapped or read.is_secondary:
+                continue
+            acc = accession_of(read.query_name)
+            for pos, length in cigar_insertions(read, min_length):
+                events.append(Event(acc, read.reference_name, pos, length, "cigar", read.query_name))
+            qs, qe = _contig_interval(read)
+            segments.setdefault(read.query_name, []).append(
+                (read.reference_name, read.reference_start, read.reference_end, qs, qe, read.is_reverse))
+    for contig, segs in segments.items():
+        acc = accession_of(contig)
+        segs.sort()
+        for a, b in zip(segs, segs[1:]):
+            if a[0] != b[0] or a[5] != b[5]:
+                continue
+            ref_gap = b[1] - a[2]
+            if abs(ref_gap) > max_gap:
+                continue
+            query_gap = (a[3] - b[4]) if a[5] else (b[3] - a[4])
+            if query_gap < 0:
+                continue                         # contig order does not follow the reference order
+            net = query_gap - max(ref_gap, 0)
+            if net >= min_length:
+                events.append(Event(acc, a[0], a[2], net, "split", contig))
+    events.sort(key=lambda e: (e.seq, e.pos, e.accession))
+    log.info("%d insertions of >= %d bp in %d assemblies", len(events), min_length,
+             len({e.accession for e in events}))
+    return events
+
+
+def write_breakpoints(events: list[Event], path: str) -> str:
+    """Per reference base: number of assemblies with an insertion after it (only bases with at least one);
+    columns seq, pos, assemblies, lengths."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    by_pos: dict[tuple[str, int], dict[str, int]] = {}
+    for e in events:
+        d = by_pos.setdefault((e.seq, e.pos), {})
+        d[e.accession] = max(d.get(e.accession, 0), e.length)
+    with open(path, "w", encoding="utf-8") as fh:
+        for (seq, pos), d in sorted(by_pos.items()):
+            fh.write(f"{seq}\t{pos}\t{len(d)}\t{','.join(str(v) for v in sorted(d.values()))}\n")
+    return path
+
+
+def cluster_sites(events: list[Event], window: int) -> list[Site]:
+    """Breakpoints at most ``window`` bp apart (chained) form one site."""
+    sites: list[Site] = []
+    for e in events:
+        last = sites[-1] if sites else None
+        if last and last.seq == e.seq and e.pos - last.end <= window:
+            last.end = max(last.end, e.pos)
+            last.events.append(e)
+        else:
+            sites.append(Site(e.seq, e.pos, e.pos, [e]))
+    return sites
+
+
+def site_states(bam_path: str, sites: list[Site], window: int) -> None:
+    """Fill ``Site.reference`` (one alignment through the site +/- ``window`` and no insertion there) and
+    ``Site.insertion`` (assemblies with an insertion event at the site)."""
+    with pysam.AlignmentFile(bam_path, "rb") as bam:
+        for site in sites:
+            carriers = sorted({e.accession for e in site.events})
+            lo, hi = max(0, site.start - window), site.end + window      # 0-based [lo, hi)
+            spanning = set()
+            for read in bam.fetch(site.seq, lo, hi):
+                if read.is_unmapped or read.is_secondary:
+                    continue
+                if read.reference_start <= lo and read.reference_end >= hi:
+                    spanning.add(accession_of(read.query_name))
+            site.insertion = carriers
+            site.reference = sorted(spanning - set(carriers))
+
+
+SITE_COLUMNS = ["site", "seq_ID", "start", "end", "reference_assemblies", "insertion_assemblies",
+                "min_length", "median_length", "max_length", "split_events", "cigar_events"]
+
+
+def site_row(site: Site) -> dict:
+    lengths = site.lengths()
+    return {"site": site.name, "seq_ID": site.seq, "start": site.start, "end": site.end,
+            "reference_assemblies": len(site.reference), "insertion_assemblies": len(site.insertion),
+            "min_length": lengths[0], "median_length": statistics.median(lengths), "max_length": lengths[-1],
+            "split_events": sum(e.kind == "split" for e in site.events),
+            "cigar_events": sum(e.kind == "cigar" for e in site.events)}
+
+
+def write_sites(sites: list[Site], path: str) -> str:
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, SITE_COLUMNS + ["reference", "insertion"], delimiter="\t",
+                                lineterminator="\n")
+        writer.writeheader()
+        for s in sites:
+            writer.writerow({**site_row(s), "reference": ",".join(s.reference), "insertion": ",".join(s.insertion)})
+    log.info("%d insertion sites written to %s", len(sites), path)
+    return path
+
+
+def read_sites(path: str) -> list[Site]:
+    sites = []
+    with open(path, encoding="utf-8") as fh:
+        for row in csv.DictReader(fh, delimiter="\t"):
+            site = Site(row["seq_ID"], int(row["start"]), int(row["end"]))
+            site.reference = [a for a in row["reference"].split(",") if a]
+            site.insertion = [a for a in row["insertion"].split(",") if a]
+            site.row = {k: row[k] for k in SITE_COLUMNS}
+            sites.append(site)
+    return sites
+
+
+def scan(bam_path: str, breakpoints_out: str, sites_out: str, min_length: int, window: int) -> list[Site]:
+    """Steps 1-3: all insertion sites with their reference and insertion assemblies."""
+    events = scan_insertions(bam_path, min_length, window)
+    write_breakpoints(events, breakpoints_out)
+    sites = cluster_sites(events, window)
+    site_states(bam_path, sites, window)
+    write_sites(sites, sites_out)
+    return sites
+
+
+# --- regions around a site ----------------------------------------------------------------------------
+
+def host_genes(site: Site, features: list[dict]) -> list[int]:
+    """Indices of the genes that contain the site."""
+    return [i for i, f in enumerate(features) if f["start"] <= site.start and f["end"] > site.end]
+
+
+def site_window(site: Site, annotation_sorted: dict, up_num: int, down_num: int, feature_type: str):
+    """(region name, flank window). Inside a gene the region is that gene (or the genes that contain the
+    site), as for a candidate gene; between genes it is the site itself, named "<gene before>-<gene after>",
+    and the two neighbouring genes are the first flank genes."""
+    features = annotation_sorted.get(site.seq, [])
+    hosts = host_genes(site, features)
+    if hosts:
+        first, last = hosts[0], hosts[-1]
+        start, end = features[first]["start"], max(features[i]["end"] for i in hosts)
+        name = features[first]["id"] if first == last else f"{features[first]['id']}-{features[last]['id']}"
+        upstream = features[max(0, first - up_num):first]
+        downstream = features[last + 1:last + 1 + down_num]
+    else:
+        j = next((i for i, f in enumerate(features) if f["start"] > site.end), len(features))
+        upstream = features[max(0, j - up_num):j]
+        downstream = features[j:j + down_num]
+        start, end = site.start, site.end + 1
+        before = upstream[-1]["id"] if upstream else "start"
+        after = downstream[0]["id"] if downstream else "end"
+        name = f"{before}-{after}"
+    window = {
+        "position": {"seq_ID": site.seq, "start": start, "end": end},
+        "type": feature_type,
+        "upstream_position": list(upstream),
+        "downstream_position": list(downstream),
+    }
+    return name, window
+
+
+def regions_between_genes(summary: list[dict]) -> list[str]:
+    """Names of the kept regions whose site lies between genes: the InterPro step uses their two named
+    (neighbouring) genes as anchors, so that only the inserted genes count as idiomorph genes."""
+    return [item["region_name"] for item in summary if item["insertion_location"] == "between genes"]
+
+
+def candidate_sites(sites: list[Site], lower: float, upper: float) -> list[Site]:
+    """Sites whose number of reference assemblies lies in [lower, upper] (the depth window)."""
+    return [s for s in sites if lower <= len(s.reference) <= upper]
+
+
+def site_location(site: Site, annotation_augustus: dict, annotation_refseq: dict | None = None) -> str:
+    """"in gene" when an AUGUSTUS or a RefSeq gene contains the site, otherwise "between genes". A site
+    in a RefSeq gene that AUGUSTUS split or missed is in a gene: its region keeps the two neighbouring
+    AUGUSTUS genes as candidate genes (annotated in both groups), not as anchors."""
+    for annotation in (annotation_augustus, annotation_refseq or {}):
+        if host_genes(site, annotation.get(site.seq, [])):
+            return "in gene"
+    return "between genes"
+
+
+def analyze_sites(sites: list[Site], annotation_sorted: dict, gene_depth_data: list[dict], bam_path: str,
+                  all_assemblies: list[str], cfg: dict, genome_num: int, dropped_log: list,
+                  annotation_refseq: dict | None = None) -> list[dict]:
+    """Flank and group checks of ``positions.analyze_candidates`` for the candidate insertion sites.
+    ``annotation_refseq`` (RefSeq genes, sorted) is used only to decide whether a site lies in a gene."""
+    fl = cfg["flanks"]
+    up_num, down_num = int(fl["upstream_genes"]), int(fl["downstream_genes"])
+    flank_cutoff = genome_num * fl["min_depth_fraction"]
+    minimal_alignment = genome_num * fl["min_alignment_fraction"]
+    minimal_group = genome_num * fl["min_group_fraction"]
+    feature_type = cfg["annotation"]["type_ref"]
+    depth_by_id = by_id(gene_depth_data)
+    summary, seen, dropped = [], {}, {}
+
+    # most reference-balanced sites first, so that of two sites in one region the clearer one is kept
+    order = sorted(sites, key=lambda s: (abs(len(s.reference) - genome_num / 2), s.seq, s.start))
+    for site in order:
+        name, window = site_window(site, annotation_sorted, up_num, down_num, feature_type)
+
+        def drop(reason, detail=""):
+            dropped[reason] = dropped.get(reason, 0) + 1
+            dropped_log.append({"genomic_region": name, "seq_ID": site.seq, "start": site.start, "end": site.end,
+                                "reason": reason, "detail": f"site {site.name}; {detail}".rstrip("; ")})
+
+        if name in seen:
+            drop("same region as another site", f"kept site {seen[name]}")
+            continue
+        if not window["upstream_position"] or not window["downstream_position"]:
+            side = "upstream" if not window["upstream_position"] else "downstream"
+            drop("at sequence end", f"no {side} flank genes")
+            continue
+        if not positions.flank_depth_ok(window, depth_by_id, flank_cutoff, fl["depth_rule"]):
+            drop("flank depth", f"mean flank depth < {flank_cutoff:.2f}")
+            continue
+        reference = list(site.reference)
+        divergent = [a for a in all_assemblies if a not in set(reference)]
+        alignment = positions.flank_alignments(window, bam_path, reference, divergent,
+                                               fl["min_read_length_fraction"])
+        loci = positions.group_loci(window, alignment, fl["max_interval_difference_pct"])
+        if not positions.group_sizes_ok(name, loci, minimal_alignment, minimal_group, drop):
+            continue
+        seen[name] = site.name
+        location = site_location(site, annotation_sorted, annotation_refseq)
+        summary.append({"region_name": name, "position_info": window, "up_down_loci": loci,
+                        "insertion_site": site.row if hasattr(site, "row") else site_row(site),
+                        "insertion_location": location})
+    summary.sort(key=lambda item: (item["position_info"]["position"]["seq_ID"],
+                                   item["position_info"]["position"]["start"]))
+    log.info("%d insertion regions kept; dropped: %s", len(summary), dropped or "none")
+    return summary

@@ -115,6 +115,15 @@ def validate(cfg: dict) -> None:
         raise ConfigError("flanks.group_by must be 'region' or 'coverage'")
     if not 0 < float(fl["group_min_coverage"]) <= 1:
         raise ConfigError("flanks.group_min_coverage must be > 0 and <= 1")
+    ins = cfg["insertions"]
+    if not isinstance(ins["enabled"], bool):
+        raise ConfigError("insertions.enabled must be true or false")
+    if int(ins["min_length"]) < 1:
+        raise ConfigError("insertions.min_length must be >= 1")
+    if int(ins["max_reference_gene_tries"]) < 1:
+        raise ConfigError("insertions.max_reference_gene_tries must be >= 1")
+    if int(ins["breakpoint_window"]) < 0:
+        raise ConfigError("insertions.breakpoint_window must be >= 0")
     for key in ("augustus.extra_args", "interpro.extra_args"):
         section, name = key.split(".")
         value = cfg[section][name]

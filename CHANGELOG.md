@@ -7,6 +7,12 @@ pipeline's output compared with the version before; each of them was approved be
 ## [Unreleased]
 
 ### Added
+- Insertion analysis (`insertions.enabled`, default false; `insertions.min_length`, `insertions.breakpoint_window`):
+  finds loci where some assemblies carry an insertion relative to the reference, which the depth signal
+  cannot see. Sites are judged by the number of reference assemblies (one alignment through the site, no
+  insertion), within the depth window, so carriers of different insertions count together; then the flank,
+  group, sequence, clinker and InterPro steps run as for depth regions. All its outputs go to
+  `<base_path>/<species>/insertions/`; the depth results are unchanged.
 - User guide, method description and reproduction guide (`docs/user_guide.md`, `docs/method.md`,
   `docs/reproducing.md`); phase 1 code review notes merged into the main line.
 - GitHub Actions workflow that runs the unit, legacy and end-to-end tests.

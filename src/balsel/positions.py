@@ -339,6 +339,47 @@ def filter_loci(loci: dict, max_difference_pct: float) -> dict:
             if s["interval difference(%)"] is not False and s["interval difference(%)"] < max_difference_pct}
 
 
+def group_loci(window: dict, alignment: dict, max_difference_pct: float) -> dict:
+    """Anchors of the assemblies of both allele groups, filtered on the interval difference."""
+    status = group_status(alignment)
+    return {
+        "ref_up_down_loci": filter_loci(flank_loci(status["ref_allele"], window, alignment), max_difference_pct),
+        "diver_up_down_loci": filter_loci(flank_loci(status["diver_allele"], window, alignment), max_difference_pct),
+    }
+
+
+def group_sizes_ok(name: str, loci: dict, minimal_alignment: float, minimal_group: float, drop) -> bool:
+    """The group-size checks of a region; calls ``drop(reason, detail)`` and returns False when one fails."""
+    n_ref = len(loci["ref_up_down_loci"])
+    n_div = len(loci["diver_up_down_loci"])
+    if n_ref == 0 or n_div == 0:
+        log.info("%s dropped: an allele group is empty (ref %d, divergent %d)", name, n_ref, n_div)
+        drop("empty allele group", f"ref {n_ref}, divergent {n_div}")
+        return False
+    if n_ref + n_div < minimal_alignment:
+        log.info("%s dropped: %d assemblies with both flanks < %.2f", name, n_ref + n_div, minimal_alignment)
+        drop("too few assemblies", f"{n_ref + n_div} < {minimal_alignment:.2f}")
+        return False
+    if n_ref < minimal_group or n_div < minimal_group:
+        log.info("%s dropped: group size ref %d / divergent %d < %.2f", name, n_ref, n_div, minimal_group)
+        drop("small allele group", f"ref {n_ref}, divergent {n_div}, minimum {minimal_group:.2f}")
+        return False
+    return True
+
+
+def flank_alignments(window: dict, bam_path: str, involved: list[str], uninvolved: list[str],
+                     min_length_fraction: float) -> dict:
+    """Same structure as ``region_alignments``, with the two allele groups given."""
+    def at(pos):
+        return alignments_at(bam_path, pos["seq_ID"], pos["start"], pos["end"],
+                             min_length_fraction=min_length_fraction)
+    return {
+        "position_assembly": {"involved_assembly": involved, "uninvolved_assembly": uninvolved},
+        "upstream_position_assembly": [at(p) for p in window["upstream_position"]],
+        "downstream_position_assembly": [at(p) for p in window["downstream_position"]],
+    }
+
+
 def analyze_candidates(candidate_merge: dict, annotation_sorted: dict, gene_depth_data: list[dict], bam_path: str,
                        all_assemblies: list[str], cfg: dict, genome_num: int,
                        dropped_log: list | None = None) -> list[dict]:
@@ -386,26 +427,8 @@ def analyze_candidates(candidate_merge: dict, annotation_sorted: dict, gene_dept
                 continue
             alignment = region_alignments(window, bam_path, all_assemblies, fl["min_read_length_fraction"],
                                           fl["group_by"], fl["group_min_coverage"])
-            status = group_status(alignment)
-            loci = {
-                "ref_up_down_loci": filter_loci(flank_loci(status["ref_allele"], window, alignment),
-                                                fl["max_interval_difference_pct"]),
-                "diver_up_down_loci": filter_loci(flank_loci(status["diver_allele"], window, alignment),
-                                                  fl["max_interval_difference_pct"]),
-            }
-            n_ref = len(loci["ref_up_down_loci"])
-            n_div = len(loci["diver_up_down_loci"])
-            if n_ref == 0 or n_div == 0:
-                log.info("%s dropped: an allele group is empty (ref %d, divergent %d)", name, n_ref, n_div)
-                drop("empty allele group", f"ref {n_ref}, divergent {n_div}")
-                continue
-            if n_ref + n_div < minimal_alignment:
-                log.info("%s dropped: %d assemblies with both flanks < %.2f", name, n_ref + n_div, minimal_alignment)
-                drop("too few assemblies", f"{n_ref + n_div} < {minimal_alignment:.2f}")
-                continue
-            if n_ref < minimal_group or n_div < minimal_group:
-                log.info("%s dropped: group size ref %d / divergent %d < %.2f", name, n_ref, n_div, minimal_group)
-                drop("small allele group", f"ref {n_ref}, divergent {n_div}, minimum {minimal_group:.2f}")
+            loci = group_loci(window, alignment, fl["max_interval_difference_pct"])
+            if not group_sizes_ok(name, loci, minimal_alignment, minimal_group, drop):
                 continue
             summary.append({"region_name": name, "position_info": window, "up_down_loci": loci})
 
