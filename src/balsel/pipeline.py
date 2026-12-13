@@ -340,7 +340,7 @@ STEPS += [
          enabled=_insertions_on),
     Step("insertion_regions", "insertion sites in the depth window, flanks and allele groups", step_insertion_regions,
          lambda p: [p.insertion().summary_json, p.insertion().dropped_regions_tsv],
-         _INSERTION_DEPTH_KEYS + ["flanks"], enabled=_insertions_on),
+         _INSERTION_DEPTH_KEYS + ["flanks", "insertions.min_carrier_fraction"], enabled=_insertions_on),
     Step("insertion_tables", "result tables of the insertion regions", step_insertion_tables,
          lambda p: [p.insertion().region_genes_csv, p.insertion().final_candidates_xlsx, p.insertion().statistics],
          clean=lambda p: [p.insertion().statistics], enabled=_insertions_on),

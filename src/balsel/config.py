@@ -120,6 +120,8 @@ def validate(cfg: dict) -> None:
         raise ConfigError("insertions.enabled must be true or false")
     if int(ins["min_length"]) < 1:
         raise ConfigError("insertions.min_length must be >= 1")
+    if not 0 <= float(ins["min_carrier_fraction"]) <= 1:
+        raise ConfigError("insertions.min_carrier_fraction must be between 0 and 1")
     if int(ins["max_reference_gene_tries"]) < 1:
         raise ConfigError("insertions.max_reference_gene_tries must be >= 1")
     if int(ins["breakpoint_window"]) < 0:

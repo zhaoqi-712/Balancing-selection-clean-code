@@ -272,19 +272,13 @@ def candidate_sites(sites: list[Site], lower: float, upper: float) -> list[Site]
     return [s for s in sites if lower <= len(s.reference) <= upper]
 
 
-def touching_genes(site: Site, features: list[dict]) -> list[int]:
-    """Indices of the genes that contain a base next to an insertion of the site (base p or p + 1 for a
-    breakpoint after p): the genes that contain the site, and genes that start or end at it."""
-    return [i for i, f in enumerate(features) if f["start"] <= site.end + 1 and f["end"] >= site.start]
-
-
 def site_location(site: Site, annotation_augustus: dict, annotation_refseq: dict | None = None) -> str:
-    """"in gene" when an AUGUSTUS or a RefSeq gene contains the site or starts or ends at it (an insertion
-    right at a gene end changes that gene), otherwise "between genes". A site in a RefSeq gene that
-    AUGUSTUS split or missed is in a gene: its region keeps the two neighbouring AUGUSTUS genes as
-    candidate genes (annotated in both groups), not as anchors."""
+    """"in gene" when an AUGUSTUS or a RefSeq gene contains the site, otherwise "between genes" (also a
+    site right before a gene start or right after a gene end). A site
+    in a RefSeq gene that AUGUSTUS split or missed is in a gene: its region keeps the two neighbouring
+    AUGUSTUS genes as candidate genes (annotated in both groups), not as anchors."""
     for annotation in (annotation_augustus, annotation_refseq or {}):
-        if touching_genes(site, annotation.get(site.seq, [])):
+        if host_genes(site, annotation.get(site.seq, [])):
             return "in gene"
     return "between genes"
 
@@ -299,6 +293,7 @@ def analyze_sites(sites: list[Site], annotation_sorted: dict, gene_depth_data: l
     flank_cutoff = genome_num * fl["min_depth_fraction"]
     minimal_alignment = genome_num * fl["min_alignment_fraction"]
     minimal_group = genome_num * fl["min_group_fraction"]
+    minimal_carriers = genome_num * cfg["insertions"]["min_carrier_fraction"]
     feature_type = cfg["annotation"]["type_ref"]
     depth_by_id = by_id(gene_depth_data)
     summary, seen, dropped = [], {}, {}
@@ -329,6 +324,10 @@ def analyze_sites(sites: list[Site], annotation_sorted: dict, gene_depth_data: l
                                                fl["min_read_length_fraction"])
         loci = positions.group_loci(window, alignment, fl["max_interval_difference_pct"])
         if not positions.group_sizes_ok(name, loci, minimal_alignment, minimal_group, drop):
+            continue
+        carriers = len(set(loci["diver_up_down_loci"]) & set(site.insertion))
+        if carriers < minimal_carriers:
+            drop("few insertion carriers", f"{carriers} carriers with anchors < {minimal_carriers:.2f}")
             continue
         seen[name] = site.name
         location = site_location(site, annotation_sorted, annotation_refseq)

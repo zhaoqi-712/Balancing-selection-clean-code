@@ -311,6 +311,7 @@ Reasons in `dropped_candidate_regions.tsv`:
 | `too few assemblies` | fewer than 0.3 × N assemblies with usable flanks |
 | `small allele group` | one group has fewer than `min_group_fraction` × N assemblies |
 | `same region as another site` | insertion analysis only: another site gives the same region and was kept |
+| `few insertion carriers` | insertion analysis only: fewer than `insertions.min_carrier_fraction` × N divergent assemblies with anchors carry the insertion |
 
 ## 5. Troubleshooting
 

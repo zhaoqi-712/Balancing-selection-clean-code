@@ -73,6 +73,9 @@ insertions:
   breakpoint_window: 50    # breakpoints within this distance (bp) are one site; also the largest
                            # reference gap or overlap between two alignments of one contig at an insertion,
                            # and the margin a reference alignment must extend past the site
+  min_carrier_fraction: 0.1     # divergent-group assemblies with anchors that carry the insertion
+                           # (>= min_length at the site) must be >= this x N; 0 = no minimum. The
+                           # divergent group is every non-reference assembly, so it can hold others.
   max_reference_gene_tries: 5   # InterPro anchor search for insertion regions: genes tried per side
                            # (interpro.max_reference_gene_tries, default 4, applies to depth regions)
 
