@@ -186,12 +186,15 @@ def statistics(paths, genome_num: int) -> None:
 # --- insertion analysis (insertions.enabled) --------------------------------------------------------------
 
 def final_insertions(summary: list[dict], genome_num: int, annotation_refseq: dict, cds_dict: dict,
-                     lengths: dict) -> list[dict]:
+                     lengths: dict, carriers: dict | None = None) -> list[dict]:
     """One row per kept insertion region. "location" is the one the InterPro step uses (a RefSeq or AUGUSTUS
     gene contains the site: "in gene"). In a gene, "RefSeq_genes" (the candidate genes, read by the InterPro
     table) are the RefSeq genes that overlap the region's candidate AUGUSTUS gene(s) or contain the site;
     between genes there are none, and "flanking_genes" lists the RefSeq genes that overlap the two
-    neighbouring AUGUSTUS genes."""
+    neighbouring AUGUSTUS genes. ``carriers`` ({site: insertion assemblies}) adds
+    "insertion_carriers_with_anchors": divergent-group assemblies with anchors that carry an insertion at
+    the site (the rest of the divergent group are assemblies without a continuous reference alignment
+    there, e.g. a shorter or different sequence or a contig break)."""
     rows = []
     for item in summary:
         window = item["position_info"]
@@ -230,6 +233,8 @@ def final_insertions(summary: list[dict], genome_num: int, annotation_refseq: di
             "max_insertion_length": int(float(site["max_length"])),
             "ref_group_with_anchors": len(item["up_down_loci"]["ref_up_down_loci"]),
             "divergent_group_with_anchors": len(item["up_down_loci"]["diver_up_down_loci"]),
+            "insertion_carriers_with_anchors": len(set(item["up_down_loci"]["diver_up_down_loci"])
+                                                   & set((carriers or {}).get(site["site"], []))),
         })
     return rows
 

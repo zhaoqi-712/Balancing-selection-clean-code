@@ -220,6 +220,7 @@ def test_insertion_steps_write_to_their_own_folder(tmp_path):
     row = table.iloc[0]
     assert (row["reference_assemblies"], row["insertion_assemblies"]) == (3, 6)
     assert (row["ref_group_with_anchors"], row["divergent_group_with_anchors"]) == (3, 6)
+    assert row["insertion_carriers_with_anchors"] == 6
     assert row["location"] == "between genes" and row["RefSeq_genes"] == "[]"
     assert row["flanking_genes"] == "['TST_00010', 'TST_00011']"
     summary = json.load(open(q.summary_json))
@@ -248,3 +249,12 @@ def test_site_in_refseq_gene_between_augustus_genes_is_in_gene():
     assert insertions.site_location(site, augustus) == "between genes"
     assert insertions.site_location(site, augustus, refseq) == "in gene"
     assert insertions.site_location(insertions.Site("chr1", 10200, 10200), augustus) == "in gene"
+
+
+def test_site_at_gene_start_is_in_gene():
+    # insertion after base 9999, right before g10 (10000-10500): it changes the start of g10
+    augustus = {"chr1": [g for g in make_annotation()["chr1"] if g["id"] != "g10.t1"]}
+    refseq = {"chr1": [{"seq_ID": "chr1", "start": 10000, "end": 10500, "id": "AFUA_X", "rank": 1}]}
+    assert insertions.site_location(insertions.Site("chr1", 9999, 9999), augustus, refseq) == "in gene"
+    assert insertions.site_location(insertions.Site("chr1", 9998, 9998), augustus, refseq) == "between genes"
+    assert insertions.site_location(insertions.Site("chr1", 10500, 10500), augustus, refseq) == "in gene"

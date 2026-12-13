@@ -272,12 +272,19 @@ def candidate_sites(sites: list[Site], lower: float, upper: float) -> list[Site]
     return [s for s in sites if lower <= len(s.reference) <= upper]
 
 
+def touching_genes(site: Site, features: list[dict]) -> list[int]:
+    """Indices of the genes that contain a base next to an insertion of the site (base p or p + 1 for a
+    breakpoint after p): the genes that contain the site, and genes that start or end at it."""
+    return [i for i, f in enumerate(features) if f["start"] <= site.end + 1 and f["end"] >= site.start]
+
+
 def site_location(site: Site, annotation_augustus: dict, annotation_refseq: dict | None = None) -> str:
-    """"in gene" when an AUGUSTUS or a RefSeq gene contains the site, otherwise "between genes". A site
-    in a RefSeq gene that AUGUSTUS split or missed is in a gene: its region keeps the two neighbouring
-    AUGUSTUS genes as candidate genes (annotated in both groups), not as anchors."""
+    """"in gene" when an AUGUSTUS or a RefSeq gene contains the site or starts or ends at it (an insertion
+    right at a gene end changes that gene), otherwise "between genes". A site in a RefSeq gene that
+    AUGUSTUS split or missed is in a gene: its region keeps the two neighbouring AUGUSTUS genes as
+    candidate genes (annotated in both groups), not as anchors."""
     for annotation in (annotation_augustus, annotation_refseq or {}):
-        if host_genes(site, annotation.get(site.seq, [])):
+        if touching_genes(site, annotation.get(site.seq, [])):
             return "in gene"
     return "between genes"
 

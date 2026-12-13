@@ -113,14 +113,17 @@ bases (code: `insertions.py`):
 4. **Region.** A site inside a gene becomes the region of that gene (named after the gene), as a
    candidate gene would; a site between genes is a region of its own, named `<gene before>-<gene after>`, and
    those two genes are the first flank genes. A site counts as inside a gene when an AUGUSTUS or a RefSeq
-   gene contains it; when only a RefSeq gene does (AUGUSTUS split or missed it), the two neighbouring
+   gene contains it or starts or ends right at it (the insertion changes that gene's end); when only a RefSeq gene does (AUGUSTUS split or missed it), the two neighbouring
    AUGUSTUS genes stand for the host gene. When two sites give the same region, the one whose number of
    reference assemblies is closest to *N*/2 is kept, the other is dropped (`same region as another site`).
 5. **Flank and group checks** as in section 4, with one difference: the reference group is the reference
    assemblies of step 3, the divergent group every other assembly (as in the depth analysis). Assemblies
    whose contig breaks at the site fall out at the anchor check (no shared contig for both anchors). The
    insertion adds its length to the anchor interval of the divergent group, so insertions longer than
-   about 2.5 times the flank span fail `flanks.max_interval_difference_pct`.
+   about 2.5 times the flank span fail `flanks.max_interval_difference_pct`. The divergent group can
+   therefore hold assemblies that do not carry the insertion of at least `min_length` (a shorter or
+   different sequence, or no continuous alignment); the result table gives
+   `insertion_carriers_with_anchors`, the carriers among the divergent assemblies with anchors.
 6. **Characterisation** (section 5) runs on the kept insertion regions with one change for sites between
    genes: there is no reference gene at the site, so the two neighbouring genes are used as the conserved
    anchors (the anchor search starts at them, not one gene further out), and the idiomorph genes are only

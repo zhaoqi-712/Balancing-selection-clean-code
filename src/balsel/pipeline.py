@@ -256,8 +256,9 @@ def step_insertion_tables(ctx: Context) -> None:
     augustus_sorted, _ = ctx.annotation_augustus()
     tables.region_genes(summary, refseq_sorted, augustus_sorted, p.region_genes_csv, p.refseq_candidates_txt)
     cds_dict = gff.csv_to_dict(p.id_dict, "gene_id", "protein_id")
+    carriers = {s.name: s.insertion for s in insertions.read_sites(p.insertion_sites)}
     rows = tables.final_insertions(summary, ctx.genome_num, refseq_sorted, cds_dict,
-                                   tables.chromosome_lengths(p.ref_fai))
+                                   tables.chromosome_lengths(p.ref_fai), carriers)
     tables.save_final_candidates(rows, p.final_candidates_xlsx)
     tables.insertion_statistics(p, p.insertion_sites)
 
