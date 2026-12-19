@@ -21,6 +21,16 @@ class ConfigError(ValueError):
 
 
 def _deep_update(base: dict, new: dict, prefix: str = "") -> dict:
+    """Copy the settings of ``new`` into ``base``, section by section; unknown settings are an error.
+
+    Args:
+        base: settings to update (changed in place), e.g. the defaults.
+        new: settings to apply, e.g. the user's YAML file.
+        prefix: name of the enclosing section with a trailing dot, for error messages ("" at the top).
+
+    Returns:
+        ``base``.
+    """
     for key, value in new.items():
         if key not in base:
             raise ConfigError(f"unknown setting '{prefix}{key}'")
@@ -34,12 +44,31 @@ def _deep_update(base: dict, new: dict, prefix: str = "") -> dict:
 
 
 def default_config() -> dict:
+    """Read the default settings (``default_config.yml`` in the package).
+
+    Returns:
+        The settings as nested dicts.
+    """
     text = resources.files("balsel").joinpath("default_config.yml").read_text(encoding="utf-8")
     return yaml.safe_load(text)
 
 
 def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
-    """Return the default settings updated with the YAML file at ``path`` and ``overrides``."""
+    """Load the run settings: the defaults, updated with the YAML file and ``overrides``, checked and completed.
+
+    Relative paths become absolute, an empty ``extra_args`` becomes [], and the assembly list path is filled
+    in when it is not set.
+
+    Args:
+        path: YAML file with the user's settings; None uses the defaults only.
+        overrides: extra settings applied after the file (same nesting as the YAML), e.g. from tests.
+
+    Returns:
+        The complete settings.
+
+    Raises:
+        ConfigError: a setting is missing, unknown or invalid, or a given file or folder does not exist.
+    """
     cfg = default_config()
     if path:
         with open(path, encoding="utf-8") as fh:
@@ -75,6 +104,14 @@ def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
 
 
 def validate(cfg: dict) -> None:
+    """Check the settings; does not change them.
+
+    Args:
+        cfg: the merged settings (defaults plus the user's file).
+
+    Raises:
+        ConfigError: with a message that names the wrong setting.
+    """
     missing = [k for k in REQUIRED if not cfg.get(k)]
     if missing:
         raise ConfigError(f"missing required setting(s): {', '.join(missing)}")
@@ -145,7 +182,16 @@ def validate(cfg: dict) -> None:
 
 
 def config_hash(cfg: dict) -> str:
-    """Stable hash of the settings, used to tell whether a finished step is still valid."""
+    """Stable hash of the settings, used to tell whether a finished step is still valid.
+
+    Settings that do not change results (numbers of workers and threads) are left out.
+
+    Args:
+        cfg: the run settings.
+
+    Returns:
+        The first 16 hex digits of a SHA-256 of the settings.
+    """
     data = copy.deepcopy(cfg)
     # settings that do not change results
     data.get("interpro", {}).pop("workers", None)
@@ -157,6 +203,12 @@ def config_hash(cfg: dict) -> str:
 
 
 def dump_config(cfg: dict, path: str) -> None:
+    """Write the settings to a YAML file (the record of the settings a run used).
+
+    Args:
+        cfg: the run settings.
+        path: output file; its folder is created.
+    """
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
         yaml.safe_dump(cfg, fh, sort_keys=False)

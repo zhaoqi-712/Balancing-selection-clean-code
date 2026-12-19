@@ -32,6 +32,14 @@ LEVEL_RANK = {"Complete Genome": 0, "Chromosome": 1, "Scaffold": 2, "Contig": 3}
 
 
 def strain_of(rec):
+    """Strain (or isolate) name of an assembly, from the organism record or else from the BioSample attributes.
+
+    Args:
+        rec: one record of the datasets JSON-lines report.
+
+    Returns:
+        The name, or "".
+    """
     org = rec.get("organism", {})
     names = org.get("infraspecific_names", {}) or {}
     name = names.get("strain") or names.get("isolate")
@@ -44,10 +52,21 @@ def strain_of(rec):
 
 
 def norm_strain(name):
+    """Strain name reduced to lower-case letters and digits, so that "Af 293" and "AF293" are the same strain.
+
+    Args:
+        name: the strain name.
+    """
     return "".join(ch for ch in name.lower() if ch.isalnum())
 
 
 def to_int(value, default=0):
+    """The value as int, or ``default`` when it is not a number.
+
+    Args:
+        value: the value.
+        default: returned for a missing or non-numeric value.
+    """
     try:
         return int(value)
     except (TypeError, ValueError):
@@ -55,6 +74,11 @@ def to_int(value, default=0):
 
 
 def to_float(value):
+    """The value as float, or None when it is not a number.
+
+    Args:
+        value: the value.
+    """
     try:
         return float(value)
     except (TypeError, ValueError):
@@ -62,6 +86,11 @@ def to_float(value):
 
 
 def parse(path):
+    """Read the datasets JSON-lines report into one row per assembly with the fields used for the selection.
+
+    Args:
+        path: the report file.
+    """
     rows = []
     with open(path) as f:
         for line in f:
@@ -100,6 +129,11 @@ def parse(path):
 
 
 def main(argv=None):
+    """Select the assemblies and write the table and the accession list.
+
+    Args:
+        argv: command line arguments; None takes them from ``sys.argv``.
+    """
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("report", help="datasets summary JSON-lines file")
     p.add_argument("--n", type=int, default=10)
@@ -132,6 +166,12 @@ def main(argv=None):
     excl_acc = set(a.exclude_accession)
 
     def reject(row, reason):
+        """Mark a row as rejected, unless an earlier rule already did (the first reason is kept).
+
+        Args:
+            row: the assembly row.
+            reason: why it is rejected.
+        """
         if not row["status"]:
             row["status"], row["reason"] = "rejected", reason
 
@@ -154,6 +194,11 @@ def main(argv=None):
             reject(r, "no strain/isolate name")
 
     def rank_key(r):
+        """Sort key: assembly level, then contig N50 (descending), then accession.
+
+        Args:
+            r: the assembly row.
+        """
         return (LEVEL_RANK.get(r["assembly_level"], 9), -r["contig_n50"], r["accession"])
 
     # one assembly per strain: GenBank first, then best rank

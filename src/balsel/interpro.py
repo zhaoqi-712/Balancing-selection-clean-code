@@ -27,7 +27,18 @@ log = get_logger("interpro")
 
 
 def load_clinker_table(file_path: str, output_path: str) -> pd.DataFrame:
-    """Parse a clinker ``-o`` table into rows (both directions of every comparison) and save as CSV."""
+    """Parse a clinker ``-o`` table into rows, both directions of every comparison, and save them as CSV.
+
+    Args:
+        file_path: the clinker table (``<region>_data.txt``).
+        output_path: output CSV file.
+
+    Returns:
+        The rows as a DataFrame.
+
+    Raises:
+        ValueError: a region name is not "<gene>" or "<gene>-<gene>".
+    """
     data = []
     current_title = None
     with open(file_path) as fh:
@@ -94,6 +105,12 @@ def load_clinker_table(file_path: str, output_path: str) -> pd.DataFrame:
 
 
 def transform_clinker_tables(input_path: str, output_path: str) -> None:
+    """Convert every clinker table of a folder with ``load_clinker_table``.
+
+    Args:
+        input_path: folder with ``<region>_data.txt`` files.
+        output_path: output folder for ``<region>_data_transformed.csv``.
+    """
     os.makedirs(output_path, exist_ok=True)
     for name in sorted(os.listdir(input_path)):
         if name.endswith(".txt"):
@@ -107,9 +124,18 @@ def transform_clinker_tables(input_path: str, output_path: str) -> None:
 
 
 def count_similar_genes(df: pd.DataFrame, query_gene: str, threshold: float) -> dict:
-    """{assembly: best matching gene} for assemblies whose best hit to ``query_gene`` has identity >=
-    ``threshold``. ``query_gene`` must equal the gene name in the table (the thesis code matched it as a
-    substring / regular expression, so e.g. "g1.t1" also matched "g1xt1").
+    """For each assembly: its best hit to a reference gene, when that hit has identity >= ``threshold``.
+
+    The gene name must equal the one in the table (the thesis code matched it as a substring / regular
+    expression, so e.g. "g1.t1" also matched "g1xt1").
+
+    Args:
+        df: clinker rows of the reference against one allele group.
+        query_gene: the reference gene, e.g. "g12.t1.cds".
+        threshold: minimum identity.
+
+    Returns:
+        {assembly: best matching gene}.
     """
     df_gene = df[df["Query_gene"] == query_gene]
     similar = {}
@@ -125,9 +151,13 @@ _GENE_NUMBER = re.compile(r"^(\D*)(\d+)(.*)$")
 
 
 def gene_order_key(gene: str) -> tuple:
-    """Sort key that follows the AUGUSTUS gene numbers: g998.t1 < g999.t1 < g1000.t1. AUGUSTUS numbers
-    the genes of a sequence in reference order, so this is the order along the reference. Names without
-    a number sort after the numbered ones, as text.
+    """Sort key that follows the AUGUSTUS gene numbers: g998.t1 < g999.t1 < g1000.t1.
+
+    AUGUSTUS numbers the genes of a sequence in reference order, so this is the order along the reference.
+    Names without a number sort after the numbered ones, as text.
+
+    Args:
+        gene: the gene name.
     """
     match = _GENE_NUMBER.match(gene)
     if not match:
@@ -137,7 +167,11 @@ def gene_order_key(gene: str) -> tuple:
 
 
 def gene_base(gene: str) -> str:
-    """Gene name without transcript / CDS suffixes: "g12.t1.cds" -> "g12"."""
+    """Gene name without transcript and CDS suffixes: "g12.t1.cds" -> "g12".
+
+    Args:
+        gene: the gene name.
+    """
     return gene.split(".")[0]
 
 
@@ -152,13 +186,27 @@ def search_anchor_gene(
     max_tries: int = 4,
     include_query: bool = False,
 ):
-    """Walk outwards from the region's first (upstream) or last (downstream) gene and return, for the
-    first gene conserved in both groups, the matching gene per assembly (identity >= ``basic_threshold``)
-    and the number of genes tried. Genes are ordered by their AUGUSTUS number (``gene_order_key``).
+    """Walk outwards from a region's first (upstream) or last (downstream) gene to the first conserved gene.
 
-    ``include_query``: the region's own gene is tried first. Used for insertion sites between genes, where
-    the region is named after the two neighbouring (flank) genes, so that they can be the anchors and only
-    the inserted genes lie between them.
+    A gene is conserved when at least ``ratio_threshold`` of both groups have a hit with identity >=
+    ``high_threshold``. Genes are ordered by their AUGUSTUS number (``gene_order_key``).
+
+    Args:
+        query_gene: the region's first gene (upstream) or last gene (downstream), e.g. "g12".
+        df_ref: clinker rows of the reference against the reference-group assemblies.
+        df_diver: clinker rows of the reference against the divergent-group assemblies.
+        orientation: "upstream" or "downstream".
+        ratio_threshold: fraction of each group that must carry the gene (``interpro.ratio_threshold``).
+        high_threshold: identity that counts as conserved (``interpro.high_threshold``).
+        basic_threshold: identity for the matching genes returned (``interpro.basic_threshold``).
+        max_tries: largest number of genes tried.
+        include_query: try the region's own gene first. Used for insertion sites between genes, where the
+            region is named after the two neighbouring (flank) genes, so that they can be the anchors and only
+            the inserted genes lie between them.
+
+    Returns:
+        (matching gene per reference-group assembly, the same for the divergent group, number of genes tried),
+        or None when no gene within ``max_tries`` is conserved, or the region's gene is not in the table.
     """
     local_genes = df_ref["Query_gene"].unique().tolist()
     genes_sorted = sorted(local_genes, key=gene_order_key, reverse=(orientation == "upstream"))
@@ -189,8 +237,16 @@ def search_anchor_gene(
 
 
 def genes_between(df: pd.DataFrame, assembly: str, up_gene: str, down_gene: str) -> list[str]:
-    """Genes of ``assembly`` listed between the two anchor genes (order of first appearance in the
-    clinker table), or ["no_gene"].
+    """Genes of an assembly between its two anchor genes, in order of first appearance in the clinker table.
+
+    Args:
+        df: clinker rows of the reference against the assembly's group.
+        assembly: the assembly.
+        up_gene: the assembly's upstream anchor gene.
+        down_gene: the assembly's downstream anchor gene.
+
+    Returns:
+        The genes, or ["no_gene"] when there are none.
     """
     genes = df[df["Target_genome"] == assembly]["Target_gene"].unique().tolist()
     start_pos = end_pos = None
@@ -210,6 +266,11 @@ class AnchorNotFound(Exception):
     """
 
     def __init__(self, record: dict):
+        """Keep the row for the table of regions without anchor.
+
+        Args:
+            record: dict with genomic_region, failed_side and genes_tried_per_side.
+        """
         super().__init__(f"{record['genomic_region']}: no conserved anchor gene {record['failed_side']}")
         self.record = record
 
@@ -223,6 +284,24 @@ def idiomorph_genes(
     settings: dict,
     anchor_at_region_genes: bool = False,
 ) -> list[dict]:
+    """The genes of every assembly between the region's conserved anchor genes.
+
+    Args:
+        region: the region name.
+        upstream_gene: the region's first gene, e.g. "g12".
+        downstream_gene: the region's last gene.
+        df_ref: clinker rows of the reference against the reference-group assemblies.
+        df_diver: clinker rows of the reference against the divergent-group assemblies.
+        settings: the ``interpro`` settings (thresholds and max_reference_gene_tries).
+        anchor_at_region_genes: the region's own genes may be the anchors (insertion sites between genes).
+
+    Returns:
+        One dict per assembly with genomic_region, assembly_ID, assembly_label, ref_included and
+        included_genes.
+
+    Raises:
+        AnchorNotFound: no anchor gene on one or both sides.
+    """
     max_tries = int(settings["max_reference_gene_tries"])
     hits = {}
     for side, gene in (("upstream", upstream_gene), ("downstream", downstream_gene)):
@@ -271,6 +350,16 @@ def idiomorph_genes(
 
 
 def find_file(folder: str, accession: str, suffix: str):
+    """The file ``*__<accession>__*<suffix>`` in a folder (the first one if there are several).
+
+    Args:
+        folder: the folder.
+        accession: assembly accession, the second "__"-separated part of the file name.
+        suffix: end of the file name, e.g. ".gff3".
+
+    Returns:
+        The path, or None when no file matches.
+    """
     matches = sorted(glob.glob(os.path.join(glob.escape(folder), f"*__{glob.escape(accession)}__*{suffix}")))
     if not matches:
         log.warning("No %s file found for %s in %s", suffix, accession, folder)
@@ -281,7 +370,15 @@ def find_file(folder: str, accession: str, suffix: str):
 
 
 def protein_from_augustus(gff_path: str, gene: str) -> str:
-    """Protein sequence of ``gene`` from the comments of an AUGUSTUS GFF3 file ("" if none)."""
+    """Protein sequence of a gene from the comment lines of an AUGUSTUS GFF3 file.
+
+    Args:
+        gff_path: the AUGUSTUS GFF3 file.
+        gene: gene ID, e.g. "g3".
+
+    Returns:
+        The sequence, or "" when the file has none for the gene.
+    """
     start_header, end_header = f"start gene {gene}", f"end gene {gene}"
     in_gene = in_seq = False
     seq_lines: list[str] = []
@@ -317,6 +414,18 @@ def protein_from_augustus(gff_path: str, gene: str) -> str:
 
 
 def write_proteins(annotation_dir: str, gene_info: dict, output_file: str) -> bool:
+    """Append the protein sequences of an assembly's idiomorph genes to a FASTA file.
+
+    Genes without a protein (and the "no_gene" placeholder) are skipped (P2-08 fix).
+
+    Args:
+        annotation_dir: region folder with the AUGUSTUS GFF3 files of the assemblies.
+        gene_info: one entry of ``idiomorph_genes``.
+        output_file: FASTA file to append to.
+
+    Returns:
+        False when the assembly's GFF3 file is missing, else True.
+    """
     region = gene_info["genomic_region"]
     accession = gene_info["assembly_ID"]
     label = gene_info["assembly_label"]
@@ -346,6 +455,21 @@ def region_proteins(
     settings: dict,
     anchor_at_region_genes: bool = False,
 ) -> list[dict]:
+    """Idiomorph genes and proteins of one region, from its transformed clinker table.
+
+    Args:
+        table_csv: the region's ``<region>_data_transformed.csv``.
+        annotation_dir: region folder with the AUGUSTUS GFF3 files.
+        protein_fasta: output FASTA of the proteins (replaced).
+        settings: the ``interpro`` settings.
+        anchor_at_region_genes: the region's own genes may be the anchors.
+
+    Returns:
+        The entries of ``idiomorph_genes``.
+
+    Raises:
+        AnchorNotFound: no anchor gene on one or both sides.
+    """
     df = pd.read_csv(table_csv)
     region = df.loc[0, "Genomic_region"]
     upstream_gene = df.loc[0, "Upstream_gene"].split(".")[0]
@@ -373,6 +497,18 @@ def all_region_proteins(
     settings: dict,
     anchor_at_region_genes: set[str] | frozenset[str] = frozenset(),
 ) -> tuple[dict, list[dict]]:
+    """``region_proteins`` for every region; regions without anchor genes are skipped and recorded.
+
+    Args:
+        transformed_path: folder of the transformed clinker tables.
+        sequence_path: folder of the extracted sequences, one subfolder per region.
+        protein_path: output folder for ``<region>_protein.fasta``.
+        settings: the ``interpro`` settings.
+        anchor_at_region_genes: names of the regions whose own genes may be the anchors.
+
+    Returns:
+        ({region: {assembly: idiomorph entry}}, [row per region without anchor]).
+    """
     os.makedirs(protein_path, exist_ok=True)
     candidate_info, failures = [], []
     for name in sorted(os.listdir(transformed_path)):
@@ -402,9 +538,20 @@ def all_region_proteins(
 def interproscan(
     fasta: str, output_base: str, applications: list[str], workdir: str, extra_args: list[str] | None = None
 ) -> str:
-    """Run InterProScan on one protein FASTA. ``-f tsv -t p -i -appl -b`` are fixed because the rest of
-    the pipeline reads protein TSV output; ``extra_args`` (config ``interpro.extra_args``, default
-    ``--goterms``) are added after the input file.
+    """Run InterProScan on one protein FASTA; an existing result is kept.
+
+    ``-f tsv -t p -i -appl -b`` are fixed because the rest of the pipeline reads protein TSV output. A failed
+    run is logged, not raised.
+
+    Args:
+        fasta: protein FASTA.
+        output_base: output path without extension (``-b``); the result is ``<output_base>.tsv``.
+        applications: InterPro member databases, e.g. ["Pfam"].
+        workdir: working directory (InterProScan writes its temp/ folder there).
+        extra_args: extra options (``interpro.extra_args``, default ``--goterms``), added after the input file.
+
+    Returns:
+        The path of the result.
     """
     final = f"{output_base}.tsv"
     if os.path.exists(final):
@@ -438,6 +585,15 @@ def run_interproscan_all(
     workers: int,
     extra_args: list[str] | None = None,
 ) -> None:
+    """Run InterProScan on every protein FASTA of a folder, ``workers`` at a time.
+
+    Args:
+        protein_path: folder with ``*.fasta`` files.
+        annotation_path: output folder.
+        applications: InterPro member databases.
+        workers: InterProScan runs at the same time.
+        extra_args: extra InterProScan options.
+    """
     tools.require("interproscan.sh")
     os.makedirs(annotation_path, exist_ok=True)
     fastas = sorted(f for f in os.listdir(protein_path) if f.endswith(".fasta"))
@@ -458,6 +614,14 @@ def run_interproscan_all(
 
 
 def load_interpro(tsv: str) -> list[dict]:
+    """Pfam rows of an InterProScan TSV, ordered by protein and domain position.
+
+    InterProScan writes rows in a different order on every run (it is multi-threaded); the order by position
+    (N- to C-terminal) makes the annotation table stable.
+
+    Args:
+        tsv: the InterProScan result.
+    """
     columns = [
         "seq_id",
         "md5",
@@ -493,7 +657,18 @@ def load_interpro(tsv: str) -> list[dict]:
 
 
 def _domain_order(row: dict):
+    """Sort key of a domain row: protein, start, end, then the domain names.
+
+    Args:
+        row: one row of ``load_interpro``.
+    """
+
     def as_int(value):
+        """The value as int, 0 when it is not a number.
+
+        Args:
+            value: the value.
+        """
         try:
             return int(value)
         except (TypeError, ValueError):
@@ -503,6 +678,14 @@ def _domain_order(row: dict):
 
 
 def interpro_by_gene(rows: list[dict]) -> dict:
+    """Domains, InterPro entries and GO terms per assembly and gene; "-" becomes "unpredicted".
+
+    Args:
+        rows: rows of ``load_interpro``.
+
+    Returns:
+        {assembly: {gene: {"domain_name": [...], "ipr_name": [...], "go_terms": [...]}}}.
+    """
     result: dict = {}
     for row in rows:
         parts = row["seq_id"].split("__")
@@ -517,10 +700,25 @@ def interpro_by_gene(rows: list[dict]) -> dict:
 
 
 def pipe_join(items) -> str:
+    """Join items with " | " ("" for no items).
+
+    Args:
+        items: the items.
+    """
     return "" if len(items) == 0 else " | ".join(str(i) for i in items)
 
 
 def annotate_genes(assembly: str, genes: list[str], by_gene: dict):
+    """Domains, InterPro entries and GO terms of the genes of one assembly ("unpredicted" for a gene without).
+
+    Args:
+        assembly: the assembly.
+        genes: its idiomorph genes.
+        by_gene: output of ``interpro_by_gene``.
+
+    Returns:
+        (domains, InterPro entries, GO terms), one entry per gene.
+    """
     domains, iprs, gos = [], [], []
     for gene in genes:
         gene_id = gene.split(".")[0]
@@ -537,6 +735,14 @@ def annotate_genes(assembly: str, genes: list[str], by_gene: dict):
 
 
 def refseq_genes_by_region(final_candidates_xlsx: str) -> dict:
+    """RefSeq genes of each region, read from the final candidates table.
+
+    Args:
+        final_candidates_xlsx: the table written by ``tables.save_final_candidates``.
+
+    Returns:
+        {region: [RefSeq gene, ...]}.
+    """
     df = pd.read_excel(final_candidates_xlsx)
     result: dict = {}
     for _, row in df.iterrows():
@@ -556,6 +762,14 @@ def refseq_genes_by_region(final_candidates_xlsx: str) -> dict:
 def annotation_table(
     candidate_dict: dict, annotation_path: str, refseq_by_region: dict, output_file: str
 ) -> None:
+    """Write the InterPro annotation table: assemblies with the same genes and domains are one row.
+
+    Args:
+        candidate_dict: {region: {assembly: idiomorph entry}} (``all_region_proteins``).
+        annotation_path: folder of the InterProScan results.
+        refseq_by_region: {region: RefSeq genes} (``refseq_genes_by_region``).
+        output_file: output .xlsx file.
+    """
     rows = []
     for name in sorted(os.listdir(annotation_path)):
         if not name.endswith(".tsv"):

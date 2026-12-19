@@ -50,7 +50,16 @@ EXAMPLE = os.path.dirname(HERE)
 
 
 def download(acc, include, folder):
-    """Download one accession with NCBI datasets; return {suffix: path} of the extracted files."""
+    """Download one accession with NCBI datasets; an earlier download is reused.
+
+    Args:
+        acc: the accession.
+        include: datasets ``--include`` value, "genome", "gff3" or both, comma-separated.
+        folder: download folder; the files go to ``<folder>/<acc>/``.
+
+    Returns:
+        {suffix ("genomic.fna" or "genomic.gff"): path} of the extracted files.
+    """
     target = os.path.join(folder, acc)
     wanted = {"genome": "genomic.fna", "gff3": "genomic.gff"}
     paths = {wanted[k]: os.path.join(target, f"{acc}_{wanted[k]}") for k in include.split(",")}
@@ -88,13 +97,31 @@ def download(acc, include, folder):
 
 
 def write_fasta(path, header, seq):
+    """Write one FASTA record with lines of ``LINE`` bases.
+
+    Args:
+        path: output file.
+        header: the header line, without ">".
+        seq: the sequence.
+    """
     with open(path, "w") as fh:
         fh.write(f">{header}\n")
         fh.writelines(seq[i : i + LINE] + "\n" for i in range(0, len(seq), LINE))
 
 
 def build_reference(ref_fa, ref_gff, out):
-    """Cut the reference window and the GFF3 features that lie fully inside it."""
+    """Cut the reference window and the GFF3 features that lie fully inside it.
+
+    The window is the MAT1-2 locus +/- PAD, widened so that no gene is cut, plus MARGIN on both sides.
+
+    Args:
+        ref_fa: reference genome FASTA.
+        ref_gff: reference GFF3.
+        out: example folder; the files go to ``<out>/reference/``.
+
+    Returns:
+        Path of the window FASTA.
+    """
     start, end = LOCUS_START - PAD, LOCUS_END + PAD
     with open(ref_gff) as fh:
         rows = [line.rstrip("\n").split("\t") for line in fh if not line.startswith("#") and line.strip()]
@@ -126,7 +153,17 @@ def build_reference(ref_fa, ref_gff, out):
 
 
 def build_assembly(acc, asm_fa, ref_window, out, threads):
-    """Cut the region of one assembly that matches the reference window."""
+    """Cut the region of one assembly that matches the reference window.
+
+    The contig with the most minimap2 matches is used, from its first to its last hit, +/- FLANK.
+
+    Args:
+        acc: the assembly accession.
+        asm_fa: the assembly FASTA.
+        ref_window: FASTA of the reference window (``build_reference``).
+        out: example folder; the file goes to ``<out>/assemblies/<acc>.fna``.
+        threads: minimap2 threads.
+    """
     paf = subprocess.run(
         ["minimap2", "-x", "asm5", "--secondary=no", "-t", str(threads), asm_fa, ref_window],
         capture_output=True,
@@ -158,11 +195,21 @@ def build_assembly(acc, asm_fa, ref_window, out, threads):
 
 
 def output_files(out):
+    """The example files: [(relative path, full path)].
+
+    Args:
+        out: example folder.
+    """
     files = ["reference/ref.fna", "reference/ref.gff"] + [f"assemblies/{a}.fna" for a in ASSEMBLIES]
     return [(f, os.path.join(out, f)) for f in files]
 
 
 def sha256(path):
+    """SHA-256 of a file's content.
+
+    Args:
+        path: the file.
+    """
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for block in iter(lambda: fh.read(1 << 20), b""):
@@ -171,6 +218,16 @@ def sha256(path):
 
 
 def check(out, expected_file, write):
+    """Compare the example files with their expected SHA-256, or write the expected values.
+
+    Args:
+        out: example folder.
+        expected_file: the file with the expected values (``expected_sha256.txt``).
+        write: write the current values to ``expected_file`` instead of comparing.
+
+    Returns:
+        True when all files match (always True with ``write``).
+    """
     actual = {rel: sha256(path) for rel, path in output_files(out)}
     if write:
         with open(expected_file, "w") as fh:
@@ -189,6 +246,7 @@ def check(out, expected_file, write):
 
 
 def main():
+    """Build the example data set from NCBI downloads and check it against the expected SHA-256 values."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", default=EXAMPLE, help="example folder to write to (default: %(default)s)")
     ap.add_argument(

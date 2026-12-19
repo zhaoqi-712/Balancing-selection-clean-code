@@ -17,6 +17,11 @@ log = get_logger("clinker")
 
 
 def _valid_gff3_files(folder: str) -> list[str]:
+    """GFF3 files of a folder that have at least one line that is not a comment, sorted by name.
+
+    Args:
+        folder: a region folder of extracted sequences.
+    """
     files = []
     for name in sorted(os.listdir(folder)):
         if not name.endswith(".gff3"):
@@ -32,9 +37,18 @@ def _valid_gff3_files(folder: str) -> list[str]:
 
 
 def run_clinker(sequence_path: str, output_path: str, identity: float, mode: str) -> list[str]:
-    """Run clinker once per region folder with >= 2 non-empty GFF3 files.
+    """Run clinker once per region folder that holds at least two non-empty GFF3 files.
 
-    mode "plot": HTML plot ``<region>_plot.html``; mode "data": comparison table ``<region>_data.txt``.
+    A failed run is logged and skipped.
+
+    Args:
+        sequence_path: folder with one subfolder per region (FASTA and GFF3 files).
+        output_path: output folder.
+        identity: minimum identity of the links clinker draws or reports (``-i``).
+        mode: "plot" writes ``<region>_plot.html``; "data" writes the comparison table ``<region>_data.txt``.
+
+    Returns:
+        The output files written.
     """
     tools.require("clinker")
     os.makedirs(output_path, exist_ok=True)

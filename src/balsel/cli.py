@@ -14,9 +14,14 @@ HASH_SEED = "0"
 
 
 def _ensure_hash_seed(argv: list[str]) -> None:
-    """Restart with PYTHONHASHSEED=0 if it is not set: the order of some set() operations (inherited
-    from the thesis code) feeds the random assembly draws, so a fixed hash seed is needed for
-    reproducible results.
+    """Restart the program with PYTHONHASHSEED=0 if it is not set.
+
+    The order of some set() operations (inherited from the thesis code) feeds the random assembly draws, so a
+    fixed hash seed is needed for reproducible results. Does nothing when the seed is already 0 or when
+    BALSEL_NO_REEXEC is set.
+
+    Args:
+        argv: the command line arguments after the program name, passed on to the restarted program.
     """
     if os.environ.get("PYTHONHASHSEED") == HASH_SEED or os.environ.get("BALSEL_NO_REEXEC"):
         return
@@ -25,6 +30,11 @@ def _ensure_hash_seed(argv: list[str]) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the command line parser with the subcommands ``run``, ``steps`` and ``check-config``.
+
+    Returns:
+        The argparse parser.
+    """
     parser = argparse.ArgumentParser(
         prog="balsel",
         description="Candidate regions under long-term "
@@ -49,6 +59,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Entry point of the ``balsel`` command.
+
+    Args:
+        argv: command line arguments after the program name; None takes them from ``sys.argv``.
+
+    Returns:
+        The exit status: 0 on success, 1 when the pipeline failed, 2 for a configuration error.
+    """
     argv = list(sys.argv[1:] if argv is None else argv)
     args = build_parser().parse_args(argv)
 

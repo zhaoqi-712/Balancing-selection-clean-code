@@ -21,13 +21,30 @@ log = get_logger("download")
 
 
 def read_assembly_list(path: str) -> list[str]:
+    """Read an assembly list: one accession per line, empty lines skipped.
+
+    Args:
+        path: the text file.
+
+    Returns:
+        The accessions in file order.
+    """
     with open(path) as fh:
         return [line.strip() for line in fh if line.strip()]
 
 
 def download_genomes(assembly_list: str, assembly_dir: str) -> list[str]:
-    """Download every accession of ``assembly_list`` with NCBI datasets and keep the genomic FASTA as
-    ``<acc>_<original file name>``. Returns the accessions that failed.
+    """Download every accession of the list with NCBI datasets and keep its genomic FASTA.
+
+    Each FASTA is saved as ``<accession>_<original file name>`` and its headers get the file prefix
+    (``prefix_fasta_headers``).
+
+    Args:
+        assembly_list: text file with one accession per line.
+        assembly_dir: output folder (created when missing).
+
+    Returns:
+        The accessions whose download failed or held no genomic FASTA.
     """
     os.makedirs(assembly_dir, exist_ok=True)
     tools.require("datasets")
@@ -68,7 +85,14 @@ def download_genomes(assembly_list: str, assembly_dir: str) -> list[str]:
 
 
 def header_prefix(filepath: str) -> str:
-    """Prefix added to every FASTA header: the file name without "genomic.fna"."""
+    """Prefix added to every FASTA header of an assembly: the file name without "genomic.fna".
+
+    Args:
+        filepath: path of the assembly FASTA, e.g. ``.../GCA_000001.1_ASM1v1_genomic.fna``.
+
+    Returns:
+        The prefix, e.g. "GCA_000001.1_ASM1v1_" (the file name without its extension for other names).
+    """
     filename = os.path.basename(filepath)
     if filename.endswith("genomic.fna"):
         return filename[: -len("genomic.fna")]
@@ -76,9 +100,13 @@ def header_prefix(filepath: str) -> str:
 
 
 def prefix_fasta_headers(filepath: str) -> None:
-    """Write ``>prefix + original header`` for every record, so that sequence names are unique across
-    assemblies in the BAM file. Safe to call twice: headers that already start with the prefix are
-    left alone (the thesis code added the prefix again on every run).
+    """Put the file prefix (``header_prefix``) before every FASTA header, in place.
+
+    This makes sequence names unique across assemblies in the BAM file. Safe to call twice: headers that
+    already start with the prefix are left alone (the thesis code added the prefix again on every run).
+
+    Args:
+        filepath: the assembly FASTA to rewrite.
     """
     prefix = header_prefix(filepath)
     tmp = f"{filepath}.tmp"
@@ -92,7 +120,18 @@ def prefix_fasta_headers(filepath: str) -> None:
 
 
 def download_reference(reference: str, ref_dir: str) -> tuple[str, str]:
-    """Download the reference genome FASTA and GFF3 to ``<ref_dir>/<reference>_genomic.{fna,gff}``."""
+    """Download the reference genome FASTA and its GFF3 annotation from NCBI.
+
+    Args:
+        reference: RefSeq accession, e.g. "GCF_000002655.1".
+        ref_dir: output folder; the files are ``<reference>_genomic.fna`` and ``<reference>_genomic.gff``.
+
+    Returns:
+        (FASTA path, GFF path).
+
+    Raises:
+        RuntimeError: the download has no FASTA or no GFF.
+    """
     os.makedirs(ref_dir, exist_ok=True)
     tools.require("datasets")
     zip_path = os.path.join(ref_dir, f"{reference}.zip")
@@ -134,7 +173,14 @@ def download_reference(reference: str, ref_dir: str) -> tuple[str, str]:
 
 
 def fasta_ids(fasta: str) -> set[str]:
-    """Sequence IDs (first word of each header) of a FASTA file."""
+    """Sequence IDs of a FASTA file (the first word of each header).
+
+    Args:
+        fasta: the FASTA file.
+
+    Returns:
+        The set of IDs.
+    """
     ids = set()
     with open(fasta, encoding="utf-8", errors="replace") as fh:
         for line in fh:
@@ -144,6 +190,14 @@ def fasta_ids(fasta: str) -> set[str]:
 
 
 def gff_seq_ids(gff: str) -> set[str]:
+    """Sequence IDs used in a GFF file (its first column).
+
+    Args:
+        gff: the GFF file.
+
+    Returns:
+        The set of IDs.
+    """
     ids = set()
     with open(gff, encoding="utf-8-sig", errors="replace") as fh:
         for line in fh:
@@ -154,9 +208,19 @@ def gff_seq_ids(gff: str) -> set[str]:
 
 
 def copy_reference(reference: str, fasta_in: str, gff_in: str, ref_dir: str) -> tuple[str, str]:
-    """Use a local reference: copy ``fasta_in`` and ``gff_in`` (GFF3) to the same names a download
-    would give, ``<ref_dir>/<reference>_genomic.{fna,gff}``. Stops when the GFF names no sequence of the
-    FASTA (for example "chr1" against "NC_007194.1").
+    """Use a local reference: copy the FASTA and GFF3 to the names a download would give.
+
+    Stops when the GFF names no sequence of the FASTA (for example "chr1" against "NC_007194.1"); warns when
+    only some GFF sequences are missing.
+
+    Args:
+        reference: short name used in the file names (``reference_genome`` setting).
+        fasta_in: the local genome FASTA.
+        gff_in: its local GFF3 annotation.
+        ref_dir: output folder; the copies are ``<reference>_genomic.fna`` and ``<reference>_genomic.gff``.
+
+    Returns:
+        (FASTA path, GFF path) of the copies.
     """
     os.makedirs(ref_dir, exist_ok=True)
     fasta = os.path.join(ref_dir, f"{reference}_genomic.fna")
@@ -189,7 +253,14 @@ LOCAL_ID_PREFIX = "LOC"
 
 
 def local_fasta_files(folder: str) -> list[str]:
-    """FASTA files in ``folder`` (plain or .gz), sorted by name; each file is one assembly."""
+    """FASTA files in a folder (plain or .gz), sorted by name; each file is one assembly.
+
+    Args:
+        folder: the ``assembly_folder`` setting.
+
+    Returns:
+        Full paths of the files.
+    """
     files = []
     for name in sorted(os.listdir(folder)):
         base = name[:-3] if name.endswith(".gz") else name
@@ -199,16 +270,32 @@ def local_fasta_files(folder: str) -> list[str]:
 
 
 def local_assembly_ids(n: int) -> list[str]:
-    """IDs for local assemblies, shaped like NCBI accessions (``LOC_000001.1``) so that the rest of the
-    pipeline, which takes the assembly from the first two "_"-separated fields of a contig name, works
-    unchanged, and no ID is the prefix of another.
+    """IDs for local assemblies, shaped like NCBI accessions: ``LOC_000001.1``, ``LOC_000002.1``, ...
+
+    The rest of the pipeline takes the assembly from the first two "_"-separated fields of a contig name, so it
+    works unchanged, and no ID is the prefix of another.
+
+    Args:
+        n: number of assemblies.
+
+    Returns:
+        The IDs, in order.
     """
     return [f"{LOCAL_ID_PREFIX}_{i:06d}.1" for i in range(1, n + 1)]
 
 
 def write_local_assembly_list(folder: str, list_path: str, table_path: str) -> list[tuple[str, str]]:
-    """Number the FASTA files of ``folder``; write the IDs to ``list_path`` (the assembly list of the run)
-    and ``ID<TAB>file`` to ``table_path``. Returns [(ID, file path)].
+    """Number the FASTA files of a folder and write the assembly list of the run.
+
+    The list file is rewritten only when its content changes, so its fingerprint stays the same between runs.
+
+    Args:
+        folder: the ``assembly_folder`` setting.
+        list_path: assembly list to write (one ID per line).
+        table_path: table to write with the columns assembly_id and file.
+
+    Returns:
+        [(ID, file path)] in file name order.
     """
     files = local_fasta_files(folder)
     if not files:
@@ -229,13 +316,26 @@ def write_local_assembly_list(folder: str, list_path: str, table_path: str) -> l
 
 
 def _read_text(path: str) -> str:
+    """Whole content of a text file.
+
+    Args:
+        path: the file.
+    """
     with open(path, encoding="utf-8") as fh:
         return fh.read()
 
 
 def copy_local_assemblies(folder: str, assembly_dir: str) -> list[str]:
-    """Copy the FASTA files of ``folder`` to ``<assembly_dir>/<ID>_genomic.fna`` (unzipping .gz) and prefix
-    their headers as for a download. Returns the IDs.
+    """Copy the FASTA files of a folder to ``<assembly_dir>/<ID>_genomic.fna`` and prefix their headers.
+
+    .gz files are unzipped; the headers get the same prefix as for a download (``prefix_fasta_headers``).
+
+    Args:
+        folder: the ``assembly_folder`` setting.
+        assembly_dir: output folder.
+
+    Returns:
+        The IDs, in file name order.
     """
     os.makedirs(assembly_dir, exist_ok=True)
     files = local_fasta_files(folder)
@@ -251,7 +351,15 @@ def copy_local_assemblies(folder: str, assembly_dir: str) -> list[str]:
 
 
 def assembly_files(assembly_list: str, assembly_dir: str) -> list[str]:
-    """FASTA files in ``assembly_dir`` whose name contains an accession of the list (sorted)."""
+    """FASTA files (.fna, .fa) in ``assembly_dir`` whose name contains an accession of the list.
+
+    Args:
+        assembly_list: text file with one accession per line.
+        assembly_dir: folder with the downloaded or copied assemblies.
+
+    Returns:
+        The file paths, sorted.
+    """
     names = read_assembly_list(assembly_list)
     all_files = sorted(
         glob.glob(os.path.join(assembly_dir, "*.fna")) + glob.glob(os.path.join(assembly_dir, "*.fa"))
@@ -267,7 +375,22 @@ def align_assemblies(
     preset: str = "asm5",
     threads: int | None = None,
 ) -> str:
-    """minimap2 -ax <preset> --secondary=no | samtools sort, then index."""
+    """Align all assemblies to the reference: ``minimap2 -ax <preset> --secondary=no | samtools sort``, then index.
+
+    Sorts into ``<bam>.part`` with a fresh temporary folder and renames the file only after ``samtools
+    quickcheck`` passes; leftovers of interrupted runs are removed first.
+
+    Args:
+        assembly_list: text file with one accession per line.
+        ref_assembly: reference genome FASTA.
+        assembly_dir: folder with the assembly FASTA files.
+        bam: output BAM file (sorted, indexed).
+        preset: minimap2 preset (``alignment.minimap2_preset``).
+        threads: minimap2 threads; None for the minimap2 default.
+
+    Returns:
+        ``bam``.
+    """
     tools.require("minimap2", "samtools")
     os.makedirs(os.path.dirname(bam), exist_ok=True)
     files = assembly_files(assembly_list, assembly_dir)

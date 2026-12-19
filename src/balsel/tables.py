@@ -20,11 +20,20 @@ log = get_logger("tables")
 def region_genes(
     summary: list[dict], annotation_refseq: dict, annotation_augustus: dict, region_csv: str, refseq_txt: str
 ) -> list[list]:
-    """CSV of RefSeq and AUGUSTUS genes per candidate region, and the sorted list of all RefSeq genes
-    (input for the GO analysis).
+    """Write the RefSeq and AUGUSTUS genes of every kept region, and the list of all RefSeq genes in them.
 
-    P2-R4 fix (phase 3): a gene is listed when it overlaps the region. The thesis code required its
-    start or its end to lie inside the region, so a gene that contains the whole region was missed.
+    P2-R4 fix (phase 3): a gene is listed when it overlaps the region. The thesis code required its start or
+    its end to lie inside the region, so a gene that contains the whole region was missed.
+
+    Args:
+        summary: the kept regions (``positions.analyze_candidates`` or ``insertions.analyze_sites``).
+        annotation_refseq: {seq_ID: [gene, ...]} of the RefSeq annotation, sorted.
+        annotation_augustus: the same for the AUGUSTUS annotation.
+        region_csv: output CSV, one row per region.
+        refseq_txt: output text file with the sorted RefSeq gene IDs (input for a GO analysis).
+
+    Returns:
+        The CSV rows.
     """
     os.makedirs(os.path.dirname(region_csv), exist_ok=True)
     os.makedirs(os.path.dirname(refseq_txt), exist_ok=True)
@@ -64,12 +73,25 @@ def region_genes(
 
 
 def _overlaps(feature: dict, start: int, end: int) -> bool:
+    """Whether a feature overlaps the interval start-end (both inclusive).
+
+    Args:
+        feature: dict with "start" and "end".
+        start: start of the interval.
+        end: end of the interval.
+    """
     return feature["start"] <= end and feature["end"] >= start
 
 
 def write_dropped_regions(rows: list[dict], path: str) -> str:
-    """Candidate regions that were not kept, with the reason (phase 3; the thesis code dropped them
-    without a record).
+    """Write the candidate regions that were not kept, with the reason (the thesis code kept no record).
+
+    Args:
+        rows: one dict per dropped region with genomic_region, seq_ID, start, end, reason and detail.
+        path: output TSV file.
+
+    Returns:
+        ``path``.
     """
     cols = ["genomic_region", "seq_ID", "start", "end", "reason", "detail"]
     with open(path, "w", newline="", encoding="utf-8") as fh:
@@ -82,8 +104,13 @@ def write_dropped_regions(rows: list[dict], path: str) -> str:
 
 
 def unique_ids(features) -> list[str]:
-    """IDs of ``features`` in order, each once. RefSeq annotations of some species (e.g. Neurospora,
-    Botrytis) have several mRNAs per gene with the same locus_tag; A. fumigatus has none.
+    """IDs of the features in order, each once.
+
+    RefSeq annotations of some species (e.g. Neurospora, Botrytis) have several mRNAs per gene with the same
+    locus_tag; A. fumigatus has none.
+
+    Args:
+        features: iterable of features with an "id".
     """
     ids: list[str] = []
     for feature in features:
@@ -93,7 +120,18 @@ def unique_ids(features) -> list[str]:
 
 
 def reference_genes_overlapping(annotation_sorted: dict, seq: str, start: int, end: int, cds_dict: dict):
-    """RefSeq genes (and their protein IDs) that overlap ``seq:start-end``."""
+    """RefSeq genes that overlap ``seq:start-end``, each once, and their protein IDs.
+
+    Args:
+        annotation_sorted: {seq_ID: [gene, ...]} of the RefSeq annotation, sorted.
+        seq: reference sequence.
+        start: start of the interval.
+        end: end of the interval.
+        cds_dict: {gene ID: protein ID}; an empty dict gives no protein IDs.
+
+    Returns:
+        (gene IDs, protein IDs; "not_found" for a gene without protein).
+    """
     genes, cds = [], []
     for feature in annotation_sorted[seq]:
         if end < feature["start"] or feature["end"] < start:
@@ -108,6 +146,14 @@ def reference_genes_overlapping(annotation_sorted: dict, seq: str, start: int, e
 
 
 def chromosome_lengths(fai: str) -> dict:
+    """Sequence lengths from a FASTA index.
+
+    Args:
+        fai: the ``.fai`` file of the reference.
+
+    Returns:
+        {sequence name: length}.
+    """
     lengths = {}
     with open(fai) as fh:
         for line in fh:
@@ -124,7 +170,16 @@ def final_candidates(
     cds_dict: dict,
     lengths: dict,
 ) -> list[dict]:
-    """One row per candidate gene (AUGUSTUS) inside a kept region."""
+    """One row per candidate gene (AUGUSTUS) inside a kept region, with the RefSeq genes it overlaps.
+
+    Args:
+        summary: the kept regions.
+        candidate_data: the candidate gene rows (``merge.candidate_regions``).
+        genome_num: number of assemblies N, for the depth ratio.
+        annotation_refseq: {seq_ID: [gene, ...]} of the RefSeq annotation, sorted.
+        cds_dict: {gene ID: protein ID} (from the ID table).
+        lengths: {sequence: length} of the reference.
+    """
     rows = []
     for item in summary:
         pos = item["position_info"]["position"]
@@ -158,6 +213,15 @@ def final_candidates(
 
 
 def save_final_candidates(rows: list[dict], output_file: str) -> str:
+    """Save result rows as an Excel table; a "gene_info" dict becomes one "key: value, ..." text.
+
+    Args:
+        rows: the rows (``final_candidates`` or ``final_insertions``).
+        output_file: output .xlsx file.
+
+    Returns:
+        ``output_file``.
+    """
     out = []
     for item in rows:
         row = item.copy()
@@ -174,6 +238,13 @@ def save_final_candidates(rows: list[dict], output_file: str) -> str:
 
 
 def depth_table_to_csv(txt_file: str, csv_file: str, genome_num: int) -> None:
+    """Copy a mean-depth table to CSV with a header and the depth as a percentage of N.
+
+    Args:
+        txt_file: output of ``depth.average_depth``.
+        csv_file: output CSV file.
+        genome_num: number of assemblies N.
+    """
     header = [
         "seqid",
         "source",
@@ -199,6 +270,13 @@ def depth_table_to_csv(txt_file: str, csv_file: str, genome_num: int) -> None:
 
 
 def depth_histogram(base_depth: str, out_csv: str, genome_num: int) -> None:
+    """Histogram of the depth per reference position, also as percentages.
+
+    Args:
+        base_depth: depth per position (sequence, position, depth).
+        out_csv: output CSV: depth, depth_percentage, count, count_percentage.
+        genome_num: number of assemblies N.
+    """
     counter: Counter = Counter()
     total = 0
     with open(base_depth) as fh:
@@ -212,7 +290,14 @@ def depth_histogram(base_depth: str, out_csv: str, genome_num: int) -> None:
 
 
 def write_statistics(paths, genome_num: int) -> None:
-    """Files for the thesis figures, in ``statistics_data/``."""
+    """Write the files for the thesis figures to ``statistics_data/``.
+
+    These are the depth histogram, both depth tables as CSV and copies of the result tables.
+
+    Args:
+        paths: the ``Paths`` of the run.
+        genome_num: number of assemblies N.
+    """
     os.makedirs(paths.statistics, exist_ok=True)
     depth_histogram(paths.base_depth, f"{paths.statistics}/depth_hist.csv", genome_num)
     depth_table_to_csv(paths.region_depth, f"{paths.statistics}/filtered_gene_depth.csv", genome_num)
@@ -233,14 +318,23 @@ def final_insertions(
     lengths: dict,
     carriers: dict | None = None,
 ) -> list[dict]:
-    """One row per kept insertion region. "location" is the one the InterPro step uses (a RefSeq or AUGUSTUS
-    gene contains the site: "in gene"). In a gene, "RefSeq_genes" (the candidate genes, read by the InterPro
-    table) are the RefSeq genes that overlap the region's candidate AUGUSTUS gene(s) or contain the site;
-    between genes there are none, and "flanking_genes" lists the RefSeq genes that overlap the two
-    neighbouring AUGUSTUS genes. ``carriers`` ({site: insertion assemblies}) adds
-    "insertion_carriers_with_anchors": divergent-group assemblies with anchors that carry an insertion at
-    the site (the rest of the divergent group are assemblies without a continuous reference alignment
-    there, e.g. a shorter or different sequence or a contig break).
+    """One row per kept insertion region.
+
+    "location" is the one the InterPro step uses ("in gene" when a RefSeq or AUGUSTUS gene contains the site).
+    In a gene, "RefSeq_genes" (the candidate genes, read by the InterPro table) are the RefSeq genes that
+    overlap the region's candidate AUGUSTUS gene(s) or contain the site; between genes there are none, and
+    "flanking_genes" lists the RefSeq genes that overlap the two neighbouring AUGUSTUS genes.
+    "insertion_carriers_with_anchors" counts the divergent-group assemblies with anchors that carry an
+    insertion at the site (the rest of the divergent group are assemblies without a continuous reference
+    alignment there, e.g. a shorter or different sequence or a contig break).
+
+    Args:
+        summary: the kept insertion regions (``insertions.analyze_sites``).
+        genome_num: number of assemblies N.
+        annotation_refseq: {seq_ID: [gene, ...]} of the RefSeq annotation, sorted.
+        cds_dict: {gene ID: protein ID}.
+        lengths: {sequence: length} of the reference.
+        carriers: {site name: insertion assemblies}; None counts no carriers.
     """
     rows = []
     for item in summary:
@@ -300,7 +394,12 @@ def final_insertions(
 
 
 def insertion_statistics(paths, sites_tsv: str) -> None:
-    """Copies of the insertion result tables and a histogram of reference assemblies per site."""
+    """Histogram of reference assemblies per insertion site, and copies of the insertion result tables.
+
+    Args:
+        paths: the insertion ``Paths`` of the run (``Paths.insertion``).
+        sites_tsv: the table of all insertion sites.
+    """
     os.makedirs(paths.statistics, exist_ok=True)
     counter: Counter = Counter()
     with open(sites_tsv, encoding="utf-8") as fh:

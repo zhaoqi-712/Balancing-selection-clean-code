@@ -16,7 +16,14 @@ DEPTH_COLUMNS = [*GFF_COLUMNS[:8], "id", "depth", "included_bases"]
 
 
 def read_depth_table(path: str) -> list[dict]:
-    """Read the output of ``depth.average_depth`` (one feature per line)."""
+    """Read the output of ``depth.average_depth``, one feature per line.
+
+    Args:
+        path: the table.
+
+    Returns:
+        One dict per feature with the keys of ``DEPTH_COLUMNS``; start, end, depth and included_bases are numbers.
+    """
     rows = []
     with open(path, encoding="utf-8") as fh:
         for line in fh:
@@ -35,8 +42,16 @@ def read_depth_table(path: str) -> list[dict]:
 def filter_candidates(
     gene_data: list[dict], lower: float, upper: float, min_length: int = 1, min_overlap: int = 1
 ) -> list[dict]:
-    """Genes longer than ``min_length`` (end - start), with at least ``min_overlap`` positions in
-    intermediate-depth regions and lower < mean depth < upper (strict, as in the thesis code).
+    """Candidate genes: long enough, enough positions in intermediate-depth regions, and a mean depth in the window.
+
+    The depth comparison is strict (lower < depth < upper), as in the thesis code.
+
+    Args:
+        gene_data: rows of ``read_depth_table`` (depth over the intermediate-depth regions).
+        lower: lower end of the depth window (number of assemblies).
+        upper: upper end of the depth window.
+        min_length: genes must be longer than this (end - start, bp).
+        min_overlap: minimum number of the gene's positions in intermediate-depth regions.
     """
     out = []
     for row in gene_data:
@@ -50,10 +65,23 @@ def filter_candidates(
 
 
 def by_id(gene_data: list[dict]) -> dict:
+    """Index rows by their "id": {id: row}.
+
+    Args:
+        gene_data: rows with an "id" key, e.g. from ``read_depth_table``.
+    """
     return {row["id"]: row for row in gene_data}
 
 
 def group_by_sequence(candidate_data: list[dict]) -> dict:
+    """Group candidate genes by sequence, keeping seq_ID, start, end, depth and id.
+
+    Args:
+        candidate_data: candidate gene rows (``filter_candidates``).
+
+    Returns:
+        {seq_ID: [gene, ...]} in input order.
+    """
     grouped: dict[str, list[dict]] = {}
     for row in candidate_data:
         grouped.setdefault(row["seq_ID"], []).append(
@@ -69,9 +97,18 @@ def group_by_sequence(candidate_data: list[dict]) -> dict:
 
 
 def merge_candidates(candidates_by_seq: dict, annotation_by_id: dict, rank_distance: int = 2) -> dict:
-    """Merge consecutive candidate genes whose annotation rank differs by at most ``rank_distance``
-    into one region (named "<first gene>-<last gene>"). The comparison is with the rank of the last
-    gene added to the region.
+    """Merge consecutive candidate genes whose annotation rank differs by at most ``rank_distance`` into regions.
+
+    A region is named "<first gene>-<last gene>" (or after its only gene). The next gene is compared with the
+    rank of the last gene added to the region, which the region keeps as "rank".
+
+    Args:
+        candidates_by_seq: candidate genes per sequence (``group_by_sequence``), in position order.
+        annotation_by_id: {seq_ID: {gene ID: feature}} of the AUGUSTUS annotation (with "rank").
+        rank_distance: largest rank difference that is merged (``candidates.merge_rank_distance``).
+
+    Returns:
+        {seq_ID: [region, ...]}.
     """
     merged_all: dict[str, list[dict]] = {}
     for seq, candidates in candidates_by_seq.items():
@@ -127,7 +164,20 @@ def candidate_regions(
     min_overlap: int,
     rank_distance: int = 2,
 ):
-    """Return (candidate genes, merged candidate regions by sequence)."""
+    """Candidate genes and the candidate regions they form.
+
+    Args:
+        region_depth_file: mean depth per gene over the intermediate-depth regions.
+        lower: lower end of the depth window (number of assemblies).
+        upper: upper end of the depth window.
+        annotation_by_id: {seq_ID: {gene ID: feature}} of the AUGUSTUS annotation.
+        min_gene_length: ``candidates.min_gene_length``.
+        min_overlap: ``candidates.min_overlap``.
+        rank_distance: ``candidates.merge_rank_distance``.
+
+    Returns:
+        (candidate gene rows, {seq_ID: [merged region, ...]}).
+    """
     gene_data = read_depth_table(region_depth_file)
     candidate_data = filter_candidates(gene_data, lower, upper, min_gene_length, min_overlap)
     merged = merge_candidates(group_by_sequence(candidate_data), annotation_by_id, rank_distance)

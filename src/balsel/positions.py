@@ -29,6 +29,15 @@ log = get_logger("positions")
 
 
 def save_json(obj, path: str) -> str:
+    """Write an object as indented JSON (UTF-8); the folder is created.
+
+    Args:
+        obj: the object, e.g. the region summary.
+        path: output file.
+
+    Returns:
+        ``path``.
+    """
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(obj, fh, indent=4, ensure_ascii=False)
@@ -36,6 +45,11 @@ def save_json(obj, path: str) -> str:
 
 
 def load_json(path: str):
+    """Read a JSON file.
+
+    Args:
+        path: the file.
+    """
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
 
@@ -44,15 +58,31 @@ def load_json(path: str):
 
 
 def accession_of(contig_name: str) -> str:
-    """Assembly accession of a contig in the BAM file: its first two "_"-separated fields, e.g.
-    "GCA_000001.1" of "GCA_000001.1_ASM1v1_contig_7" (``download.prefix_fasta_headers`` adds that prefix).
+    """Assembly accession of a contig in the BAM file: its first two "_"-separated fields.
+
+    For example "GCA_000001.1" of "GCA_000001.1_ASM1v1_contig_7"; ``download.prefix_fasta_headers`` adds that
+    prefix to every contig.
+
+    Args:
+        contig_name: the contig (query) name of an alignment.
     """
     parts = contig_name.split("_")
     return f"{parts[0]}_{parts[1]}"
 
 
 def read_coordinate(read, position: int) -> int:
-    """Coordinate on the (assembly) query sequence that aligns to reference ``position``."""
+    """Coordinate on the assembly contig that aligns to a reference position.
+
+    Walks the CIGAR string up to the reference position, counting insertions, deletions and clipped bases;
+    for a reverse alignment the coordinate is counted from the other end of the contig.
+
+    Args:
+        read: the alignment (``pysam.AlignedSegment``).
+        position: reference position, a start or end coordinate of a gene from the GFF annotation.
+
+    Returns:
+        The 1-based contig coordinate.
+    """
     read_self_start = read.query_alignment_start
     read_reference_start = read.reference_start
     cigar = read.cigartuples
@@ -89,11 +119,23 @@ def read_coordinate(read, position: int) -> int:
 def alignments_at(
     bam_path: str, seq: str, start: int, end: int, full_cover: bool = True, min_length_fraction: float = 0.9
 ) -> dict:
-    """Assembly alignments over reference ``seq:start-end``.
+    """Assembly alignments over a reference interval, with the matching interval on each contig.
 
-    Only alignments that cover the whole interval (``full_cover``) and whose aligned length on the
-    assembly is at least ``min_length_fraction`` of the interval are kept. Read names are
-    "<accession>_<...>_<contig>"; the full name is kept as the contig ID (B2).
+    Only alignments that cover the whole interval (``full_cover``) and whose aligned length on the assembly is
+    at least ``min_length_fraction`` of the interval are kept. The full contig name is kept as its ID (B2).
+
+    Args:
+        bam_path: sorted, indexed BAM file of all assemblies.
+        seq: reference sequence name.
+        start: start of the interval on the reference.
+        end: end of the interval on the reference.
+        full_cover: keep only alignments that span the whole interval.
+        min_length_fraction: minimum aligned length on the contig, as a fraction of the interval length
+            (``flanks.min_read_length_fraction``).
+
+    Returns:
+        {"pos_info": the interval, "seq_info": [one dict per alignment: Genome_accession, seq_ID (contig),
+        start, end (on the contig), orientation]}.
     """
     info = {"pos_info": {"seq": seq, "start": start, "end": end}, "seq_info": []}
     with pysam.AlignmentFile(bam_path, "rb") as bam:
@@ -127,12 +169,25 @@ def alignments_at(
 
 
 def aligned_assemblies(align_info: dict) -> list[str]:
-    """Accessions with an alignment (in alignment order, may repeat)."""
+    """Accessions with an alignment, in alignment order; an accession can repeat.
+
+    Args:
+        align_info: output of ``alignments_at``.
+    """
     return [s["Genome_accession"] for s in align_info["seq_info"]]
 
 
 def not_aligned_assemblies(aligned: list[str], all_assemblies: list[str]) -> list[str]:
     # set difference as in the thesis code; the order depends on PYTHONHASHSEED (fixed to 0 by the CLI)
+    """Assemblies of the run without an alignment.
+
+    The set difference is taken as in the thesis code, so the order depends on PYTHONHASHSEED (fixed to 0 by
+    the command line).
+
+    Args:
+        aligned: accessions with an alignment.
+        all_assemblies: every accession of the run.
+    """
     return list(set(all_assemblies) - set(aligned))
 
 
@@ -150,17 +205,29 @@ def flank_window(
     start_gene: str | None = None,
     end_gene: str | None = None,
 ):
-    """The ``up_num`` features before the region's first gene and the ``down_num`` features after its
-    last gene.
+    """The ``up_num`` genes before a region's first gene and the ``down_num`` genes after its last gene.
 
-    B24 fix (phase 3): the first and last genes are found by their IDs in the sorted annotation, so
-    the window is right at the ends of a sequence and when genes overlap. The thesis code located them
-    by comparing coordinates, which returned no window when the region started at the first gene of a
-    sequence (the region was dropped with a "not found" warning) and gave a downstream window that held
-    the candidate gene itself when the region ended at the last gene (P2-N1). Without gene IDs the
-    region is located by coordinates as before.
+    B24 fix (phase 3): the first and last genes are found by their IDs in the sorted annotation, so the window
+    is right at the ends of a sequence and when genes overlap. The thesis code located them by comparing
+    coordinates, which returned no window when the region started at the first gene of a sequence (the region
+    was dropped with a "not found" warning) and gave a downstream window that held the candidate gene itself
+    when the region ended at the last gene (P2-N1). Without gene IDs the region is located by coordinates as
+    before.
 
-    Returns None when the region's genes are not in the annotation.
+    Args:
+        sequence_id: reference sequence of the region.
+        start: start of the region.
+        end: end of the region.
+        annotation_sorted: {seq_ID: [gene, ...]} sorted by start (AUGUSTUS annotation).
+        up_num: number of upstream flank genes (``flanks.upstream_genes``).
+        down_num: number of downstream flank genes (``flanks.downstream_genes``).
+        feature_type: stored as "type" in the window (the thesis code stores the RefSeq type).
+        start_gene: ID of the region's first gene; None to locate the region by coordinates.
+        end_gene: ID of the region's last gene; None to locate the region by coordinates.
+
+    Returns:
+        {"position", "type", "upstream_position" (genes), "downstream_position" (genes)}, or None when the
+        region's genes are not in the annotation.
     """
     features = annotation_sorted[sequence_id]
     n = len(features)
@@ -205,13 +272,26 @@ FLANK_DEPTH_RULES = ("either", "both")
 
 
 def flank_depth_ok(window: dict, gene_depth_by_id: dict, cutoff: float, rule: str = "either") -> bool:
-    """Mean depth of the flank genes >= ``cutoff`` on one side (``rule`` "either", the thesis code) or on
-    both sides ("both"). The mean is taken over the flank genes that exist, which is fewer than the
-    configured number near a sequence end (P3-Q3; the thesis code always divided by the configured
-    number). A side without flank genes never passes.
+    """Whether the flank genes are aligned deeply enough.
+
+    The mean depth of the flank genes must be >= ``cutoff`` on one side (rule "either", the thesis code) or on
+    both sides ("both"). The mean is taken over the flank genes that exist, which is fewer than the configured
+    number near a sequence end (P3-Q3; the thesis code always divided by the configured number). A side
+    without flank genes never passes.
+
+    Args:
+        window: flank window (``flank_window``).
+        gene_depth_by_id: {gene ID: depth row} of the mean depth per gene.
+        cutoff: minimum mean depth (number of assemblies).
+        rule: "either" or "both".
     """
 
     def mean_ok(positions):
+        """Whether the mean depth of these flank genes reaches the cutoff (False without genes).
+
+        Args:
+            positions: the flank genes of one side.
+        """
         if not positions:
             return False
         total = sum(float(gene_depth_by_id[p["id"]]["depth"]) for p in positions)
@@ -231,9 +311,20 @@ GROUP_RULES = ("region", "coverage")
 
 
 def covered_assemblies(bam_path: str, seq: str, start: int, end: int, min_coverage: float) -> list[str]:
-    """Accessions whose alignments, merged, cover at least ``min_coverage`` of reference ``seq:start-end``
-    (1-based, inclusive), in order of their first alignment. Every alignment counts, also when the
-    assembly's sequence is split over several alignments (contig break, indel, rearrangement).
+    """Accessions whose alignments together cover at least ``min_coverage`` of a reference interval.
+
+    Every alignment counts, also when the assembly's sequence is split over several alignments (contig break,
+    indel, rearrangement); overlapping alignments are merged first.
+
+    Args:
+        bam_path: sorted, indexed BAM file of all assemblies.
+        seq: reference sequence name.
+        start: start of the interval (1-based, inclusive).
+        end: end of the interval (1-based, inclusive).
+        min_coverage: covered fraction needed (``flanks.group_min_coverage``).
+
+    Returns:
+        The accessions, in order of their first alignment.
     """
     spans: dict[str, list[tuple[int, int]]] = {}
     lo, hi = start - 1, end  # 0-based half-open
@@ -269,6 +360,20 @@ def region_alignments(
     group_by: str = "region",
     min_coverage: float = 0.9,
 ) -> dict:
+    """Allele groups of a region and the alignments of every assembly at each flank gene.
+
+    Args:
+        window: flank window of the region (``flank_window``).
+        bam_path: sorted, indexed BAM file of all assemblies.
+        all_assemblies: every accession of the run.
+        min_length_fraction: ``flanks.min_read_length_fraction`` (see ``alignments_at``).
+        group_by: "region": an assembly is in the reference group when one alignment covers the whole region
+            (thesis rule); "coverage": when its alignments together cover ``min_coverage`` of it.
+        min_coverage: ``flanks.group_min_coverage``, used with group_by "coverage".
+
+    Returns:
+        The structure of ``flank_alignments``.
+    """
     region = window["position"]
     if group_by == "region":
         region_info = alignments_at(
@@ -291,15 +396,34 @@ def region_alignments(
 
 
 def _presence(assembly: str, alignments: list[dict]) -> list[bool]:
+    """For each flank gene: whether the assembly has an alignment there.
+
+    Args:
+        assembly: the accession.
+        alignments: ``alignments_at`` results, one per flank gene.
+    """
     return [assembly in [s["Genome_accession"] for s in a["seq_info"]] for a in alignments]
 
 
 def group_status(alignment: dict) -> dict:
-    """For each assembly of each group: is it aligned at each upstream / downstream flank gene?"""
+    """For each assembly of each allele group: is it aligned at each upstream and downstream flank gene?
+
+    Args:
+        alignment: output of ``region_alignments`` or ``flank_alignments``.
+
+    Returns:
+        {"ref_allele": {accession: status}, "diver_allele": {accession: status}}, where a status has the lists
+        "upstream_status" and "downstream_status" of booleans.
+    """
     up = alignment["upstream_position_assembly"]
     down = alignment["downstream_position_assembly"]
 
     def status(assemblies):
+        """Flank presence of each assembly of one group.
+
+        Args:
+            assemblies: accessions of the group.
+        """
         return {
             a: {"upstream_status": _presence(a, up), "downstream_status": _presence(a, down)}
             for a in assemblies
@@ -330,8 +454,18 @@ _LOCI_KEYS = [
 def _first_present(
     status: list[bool], positions: list[dict], aligns: list[dict], genome_id: str, from_end: bool
 ):
-    """Outermost flank gene the assembly aligns to: upstream counts from the far end (index 0),
-    downstream from the far end (index -1).
+    """The outermost flank gene of one side that the assembly aligns to.
+
+    Args:
+        status: presence of the assembly at each flank gene of the side (``_presence``).
+        positions: the flank genes of the side.
+        aligns: ``alignments_at`` results of the side, one per flank gene.
+        genome_id: the accession.
+        from_end: search from the last gene (downstream side) instead of the first (upstream side).
+
+    Returns:
+        (number of genes checked, the reference gene, the assembly's contig IDs there, {contig ID: alignment}),
+        or None when the assembly aligns to none of them.
     """
     n = len(status)
     for k in range(1, n + 1):
@@ -347,7 +481,19 @@ def _first_present(
 
 
 def flank_loci(group: dict, window: dict, alignment: dict) -> dict:
-    """Per assembly: outermost aligned flank genes, shared contig and interval lengths."""
+    """Per assembly: its outermost aligned flank genes, the contig they share and the interval lengths.
+
+    Assemblies without aligned flank genes on both sides, or whose two sides lie on different contigs, are left
+    out.
+
+    Args:
+        group: {accession: status} of one allele group (``group_status``).
+        window: flank window of the region.
+        alignment: output of ``region_alignments`` or ``flank_alignments``.
+
+    Returns:
+        {accession: dict with the keys of ``_LOCI_KEYS``}.
+    """
     up_positions = window["upstream_position"]
     down_positions = window["downstream_position"]
     up_align = alignment["upstream_position_assembly"]
@@ -389,6 +535,12 @@ def flank_loci(group: dict, window: dict, alignment: dict) -> dict:
 
 
 def filter_loci(loci: dict, max_difference_pct: float) -> dict:
+    """Keep the assemblies whose interval differs from the reference by less than ``max_difference_pct``.
+
+    Args:
+        loci: output of ``flank_loci``.
+        max_difference_pct: ``flanks.max_interval_difference_pct``.
+    """
     return {
         g: s
         for g, s in loci.items()
@@ -397,7 +549,16 @@ def filter_loci(loci: dict, max_difference_pct: float) -> dict:
 
 
 def group_loci(window: dict, alignment: dict, max_difference_pct: float) -> dict:
-    """Anchors of the assemblies of both allele groups, filtered on the interval difference."""
+    """Anchors of the assemblies of both allele groups, filtered on the interval difference.
+
+    Args:
+        window: flank window of the region.
+        alignment: output of ``region_alignments`` or ``flank_alignments``.
+        max_difference_pct: ``flanks.max_interval_difference_pct``.
+
+    Returns:
+        {"ref_up_down_loci": ..., "diver_up_down_loci": ...}, each as from ``filter_loci``.
+    """
     status = group_status(alignment)
     return {
         "ref_up_down_loci": filter_loci(
@@ -410,7 +571,15 @@ def group_loci(window: dict, alignment: dict, max_difference_pct: float) -> dict
 
 
 def group_sizes_ok(name: str, loci: dict, minimal_alignment: float, minimal_group: float, drop) -> bool:
-    """The group-size checks of a region; calls ``drop(reason, detail)`` and returns False when one fails."""
+    """The group-size checks of a region; calls ``drop(reason, detail)`` and returns False when one fails.
+
+    Args:
+        name: region name, for the log.
+        loci: output of ``group_loci``.
+        minimal_alignment: minimum number of assemblies in both groups together.
+        minimal_group: minimum size of each group.
+        drop: function that records a dropped region, called as ``drop(reason, detail)``.
+    """
     n_ref = len(loci["ref_up_down_loci"])
     n_div = len(loci["diver_up_down_loci"])
     if n_ref == 0 or n_div == 0:
@@ -445,6 +614,12 @@ class FlankSettings:
 
     @classmethod
     def from_config(cls, cfg: dict, genome_num: int) -> FlankSettings:
+        """The flank settings of a run.
+
+        Args:
+            cfg: the run settings (uses the ``flanks`` section).
+            genome_num: number of assemblies N, to turn the fractions into numbers.
+        """
         fl = cfg["flanks"]
         # thesis code: flank depth cutoff = depth.lower_fraction x N, group minimum = min_alignment_fraction x N
         # / 3. Both are separate settings now (defaults 0.2 and 0.1 give the same numbers).
@@ -463,8 +638,18 @@ class FlankSettings:
 
 
 def window_problem(window: dict, gene_depth_by_id: dict, settings: FlankSettings) -> tuple[str, str] | None:
-    """(reason, detail) when a flank window cannot be used: no flank genes on one side (the region is at a
-    sequence end) or the mean flank depth is too low; None when it can be used.
+    """Why a flank window cannot be used, or None when it can.
+
+    It cannot be used when one side has no flank genes (the region is at a sequence end) or when the mean
+    flank depth is too low (``flank_depth_ok``).
+
+    Args:
+        window: flank window of the region.
+        gene_depth_by_id: {gene ID: depth row} of the mean depth per gene.
+        settings: the flank settings of the run.
+
+    Returns:
+        (reason, detail) for the table of dropped regions, or None.
     """
     if not window["upstream_position"] or not window["downstream_position"]:
         side = "upstream" if not window["upstream_position"] else "downstream"
@@ -478,9 +663,26 @@ def window_problem(window: dict, gene_depth_by_id: dict, settings: FlankSettings
 def flank_alignments(
     window: dict, bam_path: str, involved: list[str], uninvolved: list[str], min_length_fraction: float
 ) -> dict:
-    """Same structure as ``region_alignments``, with the two allele groups given."""
+    """Alignments at each flank gene for two given allele groups.
+
+    Args:
+        window: flank window of the region.
+        bam_path: sorted, indexed BAM file of all assemblies.
+        involved: accessions of the reference allele group.
+        uninvolved: accessions of the divergent allele group.
+        min_length_fraction: ``flanks.min_read_length_fraction`` (see ``alignments_at``).
+
+    Returns:
+        {"position_assembly": {"involved_assembly", "uninvolved_assembly"}, "upstream_position_assembly": [one
+        ``alignments_at`` result per upstream gene], "downstream_position_assembly": [...]}.
+    """
 
     def at(pos):
+        """Alignments at one flank gene.
+
+        Args:
+            pos: the flank gene (seq_ID, start, end).
+        """
         return alignments_at(
             bam_path, pos["seq_ID"], pos["start"], pos["end"], min_length_fraction=min_length_fraction
         )
@@ -502,8 +704,20 @@ def analyze_candidates(
     genome_num: int,
     dropped_log: list | None = None,
 ) -> list[dict]:
-    """Run the flank analysis for every merged candidate region; returns the kept regions. Regions that
-    are dropped are appended to ``dropped_log`` with the reason (phase 3).
+    """Flank and allele-group analysis of every merged candidate region.
+
+    Args:
+        candidate_merge: {seq_ID: [merged region, ...]} (``merge.candidate_regions``).
+        annotation_sorted: {seq_ID: [gene, ...]} of the AUGUSTUS annotation, sorted.
+        gene_depth_data: mean depth per gene (``merge.read_depth_table``).
+        bam_path: sorted, indexed BAM file of all assemblies.
+        all_assemblies: every accession of the run.
+        cfg: the run settings.
+        genome_num: number of assemblies N.
+        dropped_log: list that receives one row per dropped region (reason and detail); None to not keep them.
+
+    Returns:
+        The kept regions: [{"region_name", "position_info" (flank window), "up_down_loci"}].
     """
     settings = FlankSettings.from_config(cfg, genome_num)
     feature_type = cfg["annotation"]["type_ref"]  # stored as "type" (thesis code passes the RefSeq type)
@@ -524,6 +738,13 @@ def analyze_candidates(
             }
 
             def drop(reason, detail="", record=record):
+                """Record a dropped region.
+
+                Args:
+                    reason: short reason, e.g. "flank depth".
+                    detail: numbers behind the reason.
+                    record: region name and position (bound when the function is defined).
+                """
                 dropped[reason] = dropped.get(reason, 0) + 1
                 dropped_log.append({**record, "reason": reason, "detail": detail})
 

@@ -20,6 +20,14 @@ PRESENCE_ONLY = (".html", ".bai", ".fai")
 
 
 def walk(root):
+    """All files below a run folder, without the folders that differ between runs anyway.
+
+    Args:
+        root: the run folder.
+
+    Returns:
+        {path relative to root: full path}.
+    """
     files = {}
     for d, dirs, names in os.walk(root):
         dirs[:] = [
@@ -37,6 +45,12 @@ def walk(root):
 
 
 def norm_bytes(path, base_paths):
+    """File content with every run folder path replaced by "<BASE>".
+
+    Args:
+        path: the file.
+        base_paths: run folder paths to replace (longest first, so none is replaced in part).
+    """
     with open(path, "rb") as fh:
         data = fh.read()
     for p in sorted(base_paths, key=len, reverse=True):  # longest first: no partial replacements
@@ -46,6 +60,18 @@ def norm_bytes(path, base_paths):
 
 
 def compare_file(rel, old, new, old_paths, new_paths):
+    """Compare one file of both runs in the way that suits its type.
+
+    Args:
+        rel: path relative to the run folder (decides the type).
+        old: the file of the old run.
+        new: the file of the new run.
+        old_paths: folder paths of the old run.
+        new_paths: folder paths of the new run.
+
+    Returns:
+        "same", "present", "same (row order differs)" or a text that starts with "DIFFERENT".
+    """
     if rel.endswith(PRESENCE_ONLY):
         return "present"
     if rel.endswith(".xlsx"):
@@ -68,6 +94,11 @@ def compare_file(rel, old, new, old_paths, new_paths):
     if rel.endswith(".tsv") and "interpro_annotation" in rel:
 
         def drop_date(data):
+            """InterProScan TSV content without the date column (column 11).
+
+            Args:
+                data: the file content.
+            """
             return b"\n".join(
                 b"\t".join(f for i, f in enumerate(line.split(b"\t")) if i != 10)
                 for line in data.splitlines()
@@ -80,6 +111,11 @@ def compare_file(rel, old, new, old_paths, new_paths):
 
 
 def main():
+    """Compare the two folders given on the command line and print a summary.
+
+    Returns:
+        0 when all files are the same, else 1.
+    """
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("old_dir")
     ap.add_argument("new_dir")

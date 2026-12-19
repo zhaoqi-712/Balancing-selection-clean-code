@@ -10,6 +10,12 @@ from dataclasses import dataclass, replace
 
 @dataclass(frozen=True)
 class Paths:
+    """All file and folder locations of one run, below ``<base_path>/<species>/``.
+
+    The layout is the same as in the thesis code, so outputs can be compared file by file with the phase 2
+    baseline. Build it with ``Paths.from_config``.
+    """
+
     main: str
     assembly_dir: str
     ref_dir: str
@@ -53,10 +59,14 @@ class Paths:
     insertion_sites: str
 
     def insertion(self) -> Paths:
-        """The same run with the outputs of the insertion analysis (``insertions.enabled``) under
-        ``<main>/insertions/``: shared inputs (assemblies, reference, BAM, depth) stay where they are,
-        everything from the candidate regions on (summary, results, sequences, clinker, InterPro, the random
-        state) gets its own folder, so the depth results are never overwritten.
+        """The same run with the outputs of the insertion analysis (``insertions.enabled``) under ``<main>/insertions/``.
+
+        Shared inputs (assemblies, reference, BAM, depth) stay where they are; everything from the candidate regions
+        on (summary, results, sequences, clinker, InterPro, the random state) gets its own folder, so the depth
+        results are never overwritten.
+
+        Returns:
+            A new ``Paths``.
         """
         sub = os.path.join(self.main, "insertions")
         shared = {
@@ -93,6 +103,15 @@ class Paths:
 
     @classmethod
     def from_config(cls, cfg: dict) -> Paths:
+        """Paths of a run from its settings.
+
+        Args:
+            cfg: the run settings from ``config.load_config`` (uses species, base_path, reference_genome and the
+                annotation types).
+
+        Returns:
+            The ``Paths`` of the run.
+        """
         species = cfg["species"]
         ref = cfg["reference_genome"]
         ann = cfg["annotation"]

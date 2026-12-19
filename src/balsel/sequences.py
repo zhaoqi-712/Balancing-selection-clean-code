@@ -25,6 +25,11 @@ PROTEIN_DIR_NAME = "protein_extraction"
 
 
 def _fasta_index(path: str):
+    """Indexed FASTA file; only the last one asked for is kept open.
+
+    Args:
+        path: the FASTA file.
+    """
     if path not in _INDEX_CACHE:
         for index in _INDEX_CACHE.values():  # keep one assembly open at a time
             index.close()
@@ -34,7 +39,12 @@ def _fasta_index(path: str):
 
 
 def sequence_label(seq: str, assembly_path: str) -> str:
-    """Contig name without the prefix added by ``download.prefix_fasta_headers`` (B2 fix)."""
+    """Contig name without the prefix added by ``download.prefix_fasta_headers`` (B2 fix).
+
+    Args:
+        seq: contig name as in the BAM file.
+        assembly_path: the assembly FASTA the contig comes from.
+    """
     prefix = header_prefix(assembly_path)
     if prefix and seq.startswith(prefix):
         return seq[len(prefix) :]
@@ -51,8 +61,23 @@ def extract_sequence(
     orientation: str,
     output_file: str,
 ) -> str | None:
-    """Write ``seq:start-end`` (1-based, inclusive) of an assembly to ``output_file``; reverse-complement
-    for "reverse". Contig names are matched exactly (B2 fix).
+    """Write ``seq:start-end`` of an assembly to a FASTA file; reverse-complement for "reverse".
+
+    Contig names are matched exactly (B2 fix). The record is named
+    ``<region>__<accession>__<contig>__<start>-<end>``.
+
+    Args:
+        assembly_path: the assembly FASTA.
+        accession: accession of the assembly.
+        region_name: name of the region, for the record name.
+        seq: contig name.
+        start: start on the contig (1-based, inclusive).
+        end: end on the contig (1-based, inclusive).
+        orientation: "forward" or "reverse".
+        output_file: output FASTA file.
+
+    Returns:
+        ``output_file``, or None when the contig is not in the assembly.
     """
     index = _fasta_index(assembly_path)
     if seq not in index:
@@ -69,6 +94,15 @@ def extract_sequence(
 
 
 def assembly_path_for(assembly_dir: str, accession: str) -> str:
+    """FASTA file of an assembly: ``<accession>_*.fna`` in the assembly folder (the first one if there are several).
+
+    Args:
+        assembly_dir: folder with the assembly FASTA files.
+        accession: the accession.
+
+    Raises:
+        FileNotFoundError: no file matches.
+    """
     matches = sorted(glob.glob(os.path.join(glob.escape(assembly_dir), f"{glob.escape(accession)}_*.fna")))
     if not matches:
         raise FileNotFoundError(f"no genome assembly found for {accession} in {assembly_dir}")
@@ -78,7 +112,16 @@ def assembly_path_for(assembly_dir: str, accession: str) -> str:
 
 
 def random_select(info: dict, number: int, exclude=()) -> dict:
-    """Up to ``number`` entries of ``info``, drawn with ``random.sample`` when there are more."""
+    """Up to ``number`` entries of a dict, drawn with ``random.sample`` when there are more.
+
+    Thesis behaviour: when there are no more candidates than ``number``, the whole dict is returned, including
+    the excluded entries.
+
+    Args:
+        info: {accession: anchors} of one allele group.
+        number: how many to draw.
+        exclude: accessions that are not drawn.
+    """
     candidates = [k for k in info if k not in exclude]
     if not candidates:
         return {}
@@ -98,7 +141,18 @@ def extract_group(
     number: int,
     exclude=(),
 ) -> None:
-    """Extract the interval between the outermost flank genes (+ ``extend``) for drawn assemblies."""
+    """Extract the region of drawn assemblies of one allele group: between the outermost flank genes, + ``extend``.
+
+    Args:
+        group_info: {accession: anchors} of the group (``positions.group_loci``).
+        region_name: name of the region; the files go to ``<output_path>/<region_name>/``.
+        label: "ref_allele" or "diver_allele", the last part of the file names.
+        assembly_dir: folder with the assembly FASTA files.
+        output_path: output folder.
+        extend: bp added on both sides.
+        number: assemblies drawn (``random_select``).
+        exclude: accessions that are not drawn.
+    """
     for accession, info in random_select(group_info, number, exclude).items():
         seq = list(info["seq_chromosome"])[0]
         up = info["upstream_read_position"][seq]
@@ -132,10 +186,22 @@ def extract_reference_region(
     label: str,
     transcript_type: str | None = None,
 ) -> None:
-    """Reference sequence of each region (outermost flank genes +/- ``extend``) and the annotation
-    features that lie fully inside it, with coordinates relative to the extracted sequence.
-    Features of type ``transcript_type`` are written as "transcript", as the thesis code did for "mRNA":
-    "mRNA" for the AUGUSTUS GFF3, ``annotation.type_ref`` for the RefSeq GFF3.
+    """Reference sequence of each region and the annotation features that lie fully inside it.
+
+    The sequence runs from the outermost flank genes +/- ``extend``; feature coordinates are written relative
+    to the extracted sequence. Features of type ``transcript_type`` are written as "transcript", as the thesis
+    code did for "mRNA".
+
+    Args:
+        summary: the kept regions.
+        reference: reference name, for the file and record names.
+        annotation_sorted: {seq_ID: [feature, ...]} sorted (AUGUSTUS GFF3 or RefSeq GFF).
+        output_path: output folder, one subfolder per region.
+        extend: bp added on both sides.
+        ref_assembly: reference genome FASTA.
+        label: last part of the file names, e.g. "ref_AUGUSTUS".
+        transcript_type: feature type written as "transcript": "mRNA" for the AUGUSTUS GFF3,
+            ``annotation.type_ref`` for the RefSeq GFF3; None renames nothing.
     """
     for item in summary:
         name = item["region_name"]
@@ -198,8 +264,23 @@ def extract_visualization_sequences(
     id_label_ref: str = "locus_tag",
     augustus_workers: int = 1,
 ) -> None:
-    """Sequences for the clinker plots: up to ``number`` assemblies per allele group, AUGUSTUS on each,
-    plus the reference region with its AUGUSTUS and RefSeq annotation.
+    """Sequences for the clinker plots: drawn assemblies of both groups with AUGUSTUS, and the reference region.
+
+    Args:
+        summary: the kept regions.
+        reference: reference name (also excluded from the draws).
+        gff_refseq: RefSeq GFF of the reference.
+        gff3_augustus: AUGUSTUS GFF3 of the reference.
+        output_path: output folder, one subfolder per region.
+        extend: bp added on both sides (``extraction.extend``).
+        ref_assembly: reference genome FASTA.
+        assembly_dir: folder with the assembly FASTA files.
+        number: assemblies drawn per group (``extraction.assemblies_visualization``).
+        augustus_species: AUGUSTUS species name.
+        augustus_args: extra AUGUSTUS options.
+        type_ref: RefSeq feature type written as "transcript" (``annotation.type_ref``).
+        id_label_ref: attribute with the RefSeq gene ID (``annotation.id_label_ref``).
+        augustus_workers: AUGUSTUS runs at the same time.
     """
     os.makedirs(output_path, exist_ok=True)
     for item in summary:
@@ -245,7 +326,14 @@ def extract_visualization_sequences(
 
 
 def extracted_assemblies(sequence_path: str) -> dict:
-    """{region: {"ref_allele": [acc, ...], "diver_allele": [...]}} from the .fa file names."""
+    """Assemblies already extracted per region and group, read from the .fa file names.
+
+    Args:
+        sequence_path: folder with one subfolder per region.
+
+    Returns:
+        {region: {"ref_allele": [accession, ...], "diver_allele": [...]}}.
+    """
     result = {}
     for region in sorted(os.listdir(sequence_path)):
         if region == PROTEIN_DIR_NAME or not os.path.isdir(os.path.join(sequence_path, region)):
@@ -273,8 +361,20 @@ def extract_interpro_sequences(
     augustus_args: list[str] | None = None,
     augustus_workers: int = 1,
 ) -> None:
-    """More assemblies for InterPro: up to ``number`` new ones per group (not drawn before), AUGUSTUS on
-    them, then copy everything from the visualization folder.
+    """More assemblies for InterPro: up to ``number`` new ones per group, AUGUSTUS on them, plus the plot sequences.
+
+    Assemblies drawn for the plots are not drawn again; all files of the visualization folder are copied in.
+
+    Args:
+        output_path: output folder, one subfolder per region.
+        summary: the kept regions.
+        visualization_path: folder of the clinker-plot sequences (step "sequences").
+        extend: bp added on both sides.
+        assembly_dir: folder with the assembly FASTA files.
+        number: new assemblies drawn per group.
+        augustus_species: AUGUSTUS species name.
+        augustus_args: extra AUGUSTUS options.
+        augustus_workers: AUGUSTUS runs at the same time.
     """
     os.makedirs(output_path, exist_ok=True)
     done = extracted_assemblies(visualization_path)

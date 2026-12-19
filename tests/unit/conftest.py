@@ -15,6 +15,7 @@ LEGACY_DIR = os.path.abspath(
 
 @pytest.fixture
 def legacy():
+    """Function that imports a module of the thesis code by name, e.g. ``legacy("depth_calculation")``."""
     if LEGACY_DIR not in sys.path:
         sys.path.insert(0, LEGACY_DIR)
     return importlib.import_module

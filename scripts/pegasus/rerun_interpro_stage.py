@@ -25,6 +25,7 @@ RATIO_THRESHOLD = 0.6
 
 
 def main():
+    """Re-run the legacy InterPro stage on the run given on the command line, into a new folder."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--main_path", required=True, help="<base_path>/<species> of the finished run")
     parser.add_argument("--species", required=True)
