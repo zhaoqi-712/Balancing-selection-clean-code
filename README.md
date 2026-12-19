@@ -187,7 +187,7 @@ the [user guide](docs/user_guide.md#34-run-time-and-memory) has the numbers per 
 
 Every setting other than those in the quick start has a default, equal to the thesis settings, and a
 config lists only what it changes. Unknown keys are rejected, so typos fail before the run starts. The
-settings fall into seven groups. Each link goes to a section of the [parameter guide](docs/parameters.md),
+settings fall into eight groups. Each link goes to a section of the [parameter guide](docs/parameters.md),
 which explains the settings of a group together, because they act together: for example, the flank depth
 cutoff and the minimum allele group size both decide whether a region is kept.
 
@@ -200,6 +200,7 @@ cutoff and the minimum allele group size both decide whether a region is kept.
 | [Flanks and allele groups](docs/parameters.md#5-flanks-and-allele-groups) | flank length and depth, how many assemblies must align, how assemblies are grouped by allele | `flanks.*` |
 | [Sequences and clinker plots](docs/parameters.md#6-sequences-and-clinker-plots) | how many sequences per group are extracted and plotted, identity cutoffs | `extraction.*`, `clinker.*` |
 | [Idiomorph genes and InterPro](docs/parameters.md#7-idiomorph-genes-and-interpro) | InterProScan on or off, databases, options, workers | `interpro.*` |
+| [Insertions](docs/parameters.md#8a-insertions) | also find loci where the divergent allele is an insertion relative to the reference (off by default; results in `insertions/`) | `insertions.*` |
 
 Most thresholds are fractions of the number of assemblies N, so the same config works for 11 or 100
 genomes; the [threshold table](docs/parameters.md#8-thresholds-in-numbers) shows the numbers. After a
