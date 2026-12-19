@@ -11,6 +11,7 @@ base 10750, between g10 and g11. Ten assemblies:
 
 import json
 import os
+from pathlib import Path
 
 import pysam
 import pytest
@@ -254,7 +255,7 @@ def test_insertion_steps_write_to_their_own_folder(tmp_path):
     assert row["insertion_carriers_with_anchors"] == 6
     assert row["location"] == "between genes" and row["RefSeq_genes"] == "[]"
     assert row["flanking_genes"] == "['TST_00010', 'TST_00011']"
-    summary = json.load(open(q.summary_json))
+    summary = json.loads(Path(q.summary_json).read_text())
     assert insertions.regions_between_genes(summary) == ["g10.t1-g11.t1"]
     assert (row["min_insertion_length"], row["max_insertion_length"]) == (1500, 2000)
     assert not os.path.exists(p.results) and not os.path.exists(p.summary_json)

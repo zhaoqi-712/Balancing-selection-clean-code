@@ -34,12 +34,9 @@ def region_genes(
         pos = item["position_info"]["position"]
         seq, r_start, r_end = pos["seq_ID"], pos["start"], pos["end"]
 
-        def overlaps(feature):
-            return feature["start"] <= r_end and feature["end"] >= r_start
-
-        refseq = unique_ids(f for f in annotation_refseq[seq] if overlaps(f))
+        refseq = unique_ids(f for f in annotation_refseq[seq] if _overlaps(f, r_start, r_end))
         all_refseq.extend(refseq)
-        augustus = unique_ids(f for f in annotation_augustus[seq] if overlaps(f))
+        augustus = unique_ids(f for f in annotation_augustus[seq] if _overlaps(f, r_start, r_end))
         rows.append(
             [name, seq, r_start, r_end, "|".join(refseq), len(refseq), "|".join(augustus), len(augustus)]
         )
@@ -64,6 +61,10 @@ def region_genes(
             fh.write(f"{gene}\n")
     log.info("Genes per region: %s; RefSeq candidate genes: %s", region_csv, refseq_txt)
     return rows
+
+
+def _overlaps(feature: dict, start: int, end: int) -> bool:
+    return feature["start"] <= end and feature["end"] >= start
 
 
 def write_dropped_regions(rows: list[dict], path: str) -> str:

@@ -176,11 +176,7 @@ def search_anchor_gene(
     if n_ref * n_diver == 0:
         return None
 
-    tries = 0
-    for gene in candidates:
-        tries += 1
-        if tries > max_tries:
-            break
+    for tries, gene in enumerate(candidates[:max_tries], start=1):
         ref_ratio = len(count_similar_genes(df_ref, gene, high_threshold)) / n_ref
         diver_ratio = len(count_similar_genes(df_diver, gene, high_threshold)) / n_diver
         if ref_ratio >= ratio_threshold and diver_ratio >= ratio_threshold:
@@ -485,7 +481,7 @@ def load_interpro(tsv: str) -> list[dict]:
             line = line.strip()
             if not line:
                 continue
-            row = dict(zip(columns, line.split("\t")))
+            row = dict(zip(columns, line.split("\t"), strict=False))  # "extra" may be missing
             row["go_terms"] = [t.strip("|") for t in row["go_terms"].split("(InterPro)") if t.strip("|")]
             if row["source"] != "Pfam":
                 continue

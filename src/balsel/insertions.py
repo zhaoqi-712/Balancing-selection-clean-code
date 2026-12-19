@@ -19,6 +19,7 @@ reference bases, so the depth does not drop. Here the unit is the gap between tw
 from __future__ import annotations
 
 import csv
+import itertools
 import os
 import statistics
 from dataclasses import dataclass, field
@@ -116,7 +117,7 @@ def scan_insertions(bam_path: str, min_length: int, max_gap: int) -> list[Event]
     for contig, segs in segments.items():
         acc = accession_of(contig)
         segs.sort()
-        for a, b in zip(segs, segs[1:]):
+        for a, b in itertools.pairwise(segs):
             if a[0] != b[0] or a[5] != b[5]:
                 continue
             ref_gap = b[1] - a[2]

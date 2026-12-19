@@ -216,7 +216,7 @@ def write_local_assembly_list(folder: str, list_path: str, table_path: str) -> l
             f"assembly_folder {folder} has no FASTA files ({', '.join(LOCAL_FASTA_EXTENSIONS)}, "
             "optionally .gz)"
         )
-    pairs = list(zip(local_assembly_ids(len(files)), files))
+    pairs = list(zip(local_assembly_ids(len(files)), files, strict=True))
     os.makedirs(os.path.dirname(list_path), exist_ok=True)
     text = "".join(f"{acc}\n" for acc, _ in pairs)
     if not os.path.exists(list_path) or _read_text(list_path) != text:
@@ -240,7 +240,7 @@ def copy_local_assemblies(folder: str, assembly_dir: str) -> list[str]:
     os.makedirs(assembly_dir, exist_ok=True)
     files = local_fasta_files(folder)
     ids = local_assembly_ids(len(files))
-    for acc, path in zip(ids, files):
+    for acc, path in zip(ids, files, strict=True):
         target = os.path.join(assembly_dir, f"{acc}_genomic.fna")
         opener = gzip.open if path.endswith(".gz") else open
         with opener(path, "rb") as src, open(target, "wb") as dst:

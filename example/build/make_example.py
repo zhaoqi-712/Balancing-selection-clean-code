@@ -96,7 +96,8 @@ def write_fasta(path, header, seq):
 def build_reference(ref_fa, ref_gff, out):
     """Cut the reference window and the GFF3 features that lie fully inside it."""
     start, end = LOCUS_START - PAD, LOCUS_END + PAD
-    rows = [l.rstrip("\n").split("\t") for l in open(ref_gff) if not l.startswith("#") and l.strip()]
+    with open(ref_gff) as fh:
+        rows = [line.rstrip("\n").split("\t") for line in fh if not line.startswith("#") and line.strip()]
     for r in rows:  # widen the window so that no gene is cut
         if r[0] == SEQ and r[2] == "gene":
             s, e = int(r[3]), int(r[4])
@@ -176,7 +177,8 @@ def check(out, expected_file, write):
             fh.writelines(f"{h}  {rel}\n" for rel, h in actual.items())
         print(f"wrote {expected_file}")
         return True
-    expected = dict(reversed(l.split()) for l in open(expected_file) if l.strip())
+    with open(expected_file) as fh:
+        expected = dict(reversed(line.split()) for line in fh if line.strip())
     ok = True
     for rel, h in actual.items():
         good = expected.get(rel) == h

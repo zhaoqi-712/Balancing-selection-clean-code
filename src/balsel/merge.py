@@ -23,7 +23,7 @@ def read_depth_table(path: str) -> list[dict]:
             line = line.strip()
             if not line:
                 continue
-            row = dict(zip(DEPTH_COLUMNS, line.split("\t")))
+            row = dict(zip(DEPTH_COLUMNS, line.split("\t"), strict=False))
             row["start"] = int(row["start"])
             row["end"] = int(row["end"])
             row["depth"] = float(row["depth"])

@@ -46,11 +46,11 @@ def test_tables_match_legacy(tmp_path, legacy, seed):
     # P2-R4 fix: the new lists are the old lists plus the genes that contain the whole region
     import csv as _csv
 
-    old_rows = list(_csv.DictReader(open(tmp_path / "old.csv")))
-    new_rows = list(_csv.DictReader(open(tmp_path / "new.csv")))
+    with open(tmp_path / "old.csv") as old_fh, open(tmp_path / "new.csv") as new_fh:
+        old_rows, new_rows = list(_csv.DictReader(old_fh)), list(_csv.DictReader(new_fh))
     assert [r["genomic_region"] for r in old_rows] == [r["genomic_region"] for r in new_rows]
     by_id = {g["id"]: g for g in refseq["chr1"]}
-    for o, n, item in zip(old_rows, new_rows, summary):
+    for o, n, item in zip(old_rows, new_rows, summary, strict=True):
         pos = item["position_info"]["position"]
         old_genes = [g for g in o["RefSeq_genes"].split("|") if g]
         new_genes = [g for g in n["RefSeq_genes"].split("|") if g]
