@@ -25,7 +25,9 @@ PROTEIN_DIR_NAME = "protein_extraction"
 
 def _fasta_index(path: str):
     if path not in _INDEX_CACHE:
-        _INDEX_CACHE.clear()          # keep one assembly in memory at a time
+        for index in _INDEX_CACHE.values():   # keep one assembly open at a time
+            index.close()
+        _INDEX_CACHE.clear()
         _INDEX_CACHE[path] = SeqIO.index(path, "fasta")
     return _INDEX_CACHE[path]
 
@@ -44,7 +46,7 @@ def extract_sequence(assembly_path: str, accession: str, region_name: str, seq: 
     for "reverse". Contig names are matched exactly (B2 fix)."""
     index = _fasta_index(assembly_path)
     if seq not in index:
-        log.warning("Warning: Sequence %s not found in %s", seq, accession)
+        log.warning("Sequence %s not found in %s", seq, accession)
         return None
     target = index[seq].seq[start - 1:end]
     if orientation.lower() == "reverse":
@@ -57,9 +59,11 @@ def extract_sequence(assembly_path: str, accession: str, region_name: str, seq: 
 
 
 def assembly_path_for(assembly_dir: str, accession: str) -> str:
-    matches = glob.glob(os.path.join(assembly_dir, f"{accession}*.fna"))
+    matches = sorted(glob.glob(os.path.join(glob.escape(assembly_dir), f"{glob.escape(accession)}_*.fna")))
     if not matches:
         raise FileNotFoundError(f"no genome assembly found for {accession} in {assembly_dir}")
+    if len(matches) > 1:
+        log.warning("Several assembly files for %s, using %s", accession, os.path.basename(matches[0]))
     return matches[0]
 
 
@@ -158,9 +162,9 @@ def extracted_assemblies(sequence_path: str) -> dict:
         groups = {"ref_allele": [], "diver_allele": []}
         files = [os.path.basename(f) for f in glob.glob(os.path.join(sequence_path, region, "*.fa"))]
         if not files:
-            log.warning("Warning: No genome assembly found for %s", region)
+            log.warning("No genome assembly found for %s", region)
         for fname in files:
-            parts = fname.strip(".fa").split("__")
+            parts = fname.removesuffix(".fa").split("__")
             if parts[-1] in groups:
                 groups[parts[-1]].append(parts[1])
         result[region] = groups

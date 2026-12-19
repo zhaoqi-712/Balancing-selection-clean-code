@@ -154,8 +154,6 @@ def flank_window(sequence_id: str, start: int, end: int, annotation_sorted: dict
                 up_position = i
             if features[i - 1]["end"] <= end <= features[i]["end"]:
                 down_position = i - 1
-            if i == n - 1:
-                break
         if not (up_position > 0 and down_position > 0):
             log.warning("Warning! sequence %s,start %s, end %s is not found in %s of reference genome.",
                         sequence_id, start, end, sequence_id)

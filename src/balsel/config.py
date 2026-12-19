@@ -47,6 +47,9 @@ def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
     if overrides:
         _deep_update(cfg, overrides)
     validate(cfg)
+    for section in ("augustus", "interpro"):
+        if cfg[section]["extra_args"] is None:      # "extra_args:" with no value means no extra options
+            cfg[section]["extra_args"] = []
     # relative paths are relative to the working directory
     cfg["base_path"] = os.path.abspath(cfg["base_path"])
     if cfg["reference_source"] == "local" and not cfg["reference_genome"]:
@@ -126,13 +129,10 @@ def validate(cfg: dict) -> None:
         raise ConfigError("insertions.max_reference_gene_tries must be >= 1")
     if int(ins["breakpoint_window"]) < 0:
         raise ConfigError("insertions.breakpoint_window must be >= 0")
-    for key in ("augustus.extra_args", "interpro.extra_args"):
-        section, name = key.split(".")
-        value = cfg[section][name]
-        if value is None:
-            cfg[section][name] = []
-        elif not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-            raise ConfigError(f"{key} must be a list of strings, e.g. [--genemodel=complete]")
+    for section in ("augustus", "interpro"):
+        value = cfg[section]["extra_args"]
+        if value is not None and (not isinstance(value, list) or not all(isinstance(v, str) for v in value)):
+            raise ConfigError(f"{section}.extra_args must be a list of strings, e.g. [--genemodel=complete]")
 
 
 def config_hash(cfg: dict) -> str:

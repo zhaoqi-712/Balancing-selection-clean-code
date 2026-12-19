@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
 from . import tools
@@ -66,7 +67,7 @@ def annotate_directory(input_dir: str, species: str, gff3: bool = True,
     def annotate(fa_path: str) -> None:
         try:
             run_augustus(fa_path, species, gff3, extra_args=extra_args)
-        except tools.subprocess.CalledProcessError as err:
+        except subprocess.CalledProcessError as err:
             log.error("AUGUSTUS failed on %s: %s", fa_path, err)
 
     with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:

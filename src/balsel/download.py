@@ -7,6 +7,7 @@ from __future__ import annotations
 import glob
 import gzip
 import os
+import subprocess
 import shlex
 import shutil
 import tempfile
@@ -21,11 +22,6 @@ log = get_logger("download")
 def read_assembly_list(path: str) -> list[str]:
     with open(path) as fh:
         return [line.strip() for line in fh if line.strip()]
-
-
-def count_assemblies(path: str) -> int:
-    """Number of non-empty lines in the assembly list (N, used for the depth window)."""
-    return len(read_assembly_list(path))
 
 
 def download_genomes(assembly_list: str, assembly_dir: str) -> list[str]:
@@ -50,7 +46,7 @@ def download_genomes(assembly_list: str, assembly_dir: str) -> list[str]:
                     with zf.open(member) as src, open(target, "wb") as dst:
                         shutil.copyfileobj(src, dst)
                     prefix_fasta_headers(target)
-        except tools.subprocess.CalledProcessError:
+        except subprocess.CalledProcessError:
             log.error("Download failed for %s", acc)
             failed.append(acc)
         finally:
@@ -188,13 +184,18 @@ def write_local_assembly_list(folder: str, list_path: str, table_path: str) -> l
     pairs = list(zip(local_assembly_ids(len(files)), files))
     os.makedirs(os.path.dirname(list_path), exist_ok=True)
     text = "".join(f"{acc}\n" for acc, _ in pairs)
-    if not os.path.exists(list_path) or open(list_path).read() != text:
+    if not os.path.exists(list_path) or _read_text(list_path) != text:
         with open(list_path, "w") as fh:
             fh.write(text)
     with open(table_path, "w") as fh:
         fh.write("assembly_id\tfile\n")
         fh.writelines(f"{acc}\t{os.path.basename(path)}\n" for acc, path in pairs)
     return pairs
+
+
+def _read_text(path: str) -> str:
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
 
 
 def copy_local_assemblies(folder: str, assembly_dir: str) -> list[str]:
@@ -242,7 +243,10 @@ def align_assemblies(assembly_list: str, ref_assembly: str, assembly_dir: str, b
     stale += [part] if os.path.exists(part) else []
     for path in stale:
         log.warning("Removing leftover of an interrupted alignment: %s", path)
-        shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+        if os.path.isdir(path):
+            shutil.rmtree(path)
+        else:
+            os.remove(path)
     tmp_dir = tempfile.mkdtemp(prefix=".samtools_sort_", dir=out_dir)
     q = shlex.quote
     cmd = (f"minimap2 -ax {preset} --secondary=no {thread_opt}{q(ref_assembly)} {' '.join(q(f) for f in files)} "

@@ -59,6 +59,7 @@ class Site:
     events: list[Event] = field(default_factory=list)
     reference: list[str] = field(default_factory=list)
     insertion: list[str] = field(default_factory=list)
+    row: dict | None = None          # the table row, when the site was read from insertion_sites.tsv
 
     @property
     def name(self) -> str:
@@ -273,7 +274,7 @@ def candidate_sites(sites: list[Site], lower: float, upper: float) -> list[Site]
 
 
 def site_location(site: Site, annotation_augustus: dict, annotation_refseq: dict | None = None) -> str:
-    """"in gene" when an AUGUSTUS or a RefSeq gene contains the site, otherwise "between genes" (also a
+    """Return "in gene" when an AUGUSTUS or a RefSeq gene contains the site, otherwise "between genes" (also a
     site right before a gene start or right after a gene end). A site
     in a RefSeq gene that AUGUSTUS split or missed is in a gene: its region keeps the two neighbouring
     AUGUSTUS genes as candidate genes (annotated in both groups), not as anchors."""
@@ -319,7 +320,8 @@ def analyze_sites(sites: list[Site], annotation_sorted: dict, gene_depth_data: l
             drop("flank depth", f"mean flank depth < {flank_cutoff:.2f}")
             continue
         reference = list(site.reference)
-        divergent = [a for a in all_assemblies if a not in set(reference)]
+        reference_set = set(reference)
+        divergent = [a for a in all_assemblies if a not in reference_set]
         alignment = positions.flank_alignments(window, bam_path, reference, divergent,
                                                fl["min_read_length_fraction"])
         loci = positions.group_loci(window, alignment, fl["max_interval_difference_pct"])
@@ -332,7 +334,7 @@ def analyze_sites(sites: list[Site], annotation_sorted: dict, gene_depth_data: l
         seen[name] = site.name
         location = site_location(site, annotation_sorted, annotation_refseq)
         summary.append({"region_name": name, "position_info": window, "up_down_loci": loci,
-                        "insertion_site": site.row if hasattr(site, "row") else site_row(site),
+                        "insertion_site": site.row if site.row is not None else site_row(site),
                         "insertion_location": location})
     summary.sort(key=lambda item: (item["position_info"]["position"]["seq_ID"],
                                    item["position_info"]["position"]["start"]))

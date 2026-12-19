@@ -172,7 +172,7 @@ def depth_histogram(base_depth: str, out_csv: str, genome_num: int) -> None:
             out.write(f"{d},{d * 100 / genome_num},{counter[d]},{counter[d] * 100 / total}\n")
 
 
-def statistics(paths, genome_num: int) -> None:
+def write_statistics(paths, genome_num: int) -> None:
     """Files for the thesis figures, in ``statistics_data/``."""
     os.makedirs(paths.statistics, exist_ok=True)
     depth_histogram(paths.base_depth, f"{paths.statistics}/depth_hist.csv", genome_num)
@@ -205,8 +205,12 @@ def final_insertions(summary: list[dict], genome_num: int, annotation_refseq: di
         left, right = window["upstream_position"][-1], window["downstream_position"][0]
         if inside:
             # the region's candidate gene(s): the AUGUSTUS host, or the two neighbours around a RefSeq host
-            start, end = (pos["start"], pos["end"]) if pos["end"] - pos["start"] > int(site["end"]) - int(site["start"]) + 1 \
-                else (left["start"], right["end"])
+            region_length = pos["end"] - pos["start"]
+            site_length = int(site["end"]) - int(site["start"]) + 1
+            if region_length > site_length:          # an AUGUSTUS gene hosts the site: the region is that gene
+                start, end = pos["start"], pos["end"]
+            else:                                    # only a RefSeq gene hosts it: the two neighbouring genes
+                start, end = left["start"], right["end"]
             genes, cds = reference_genes_overlapping(annotation_refseq, seq, min(start, int(site["start"])),
                                                      max(end, int(site["end"]) + 1), cds_dict)
             flanking = []

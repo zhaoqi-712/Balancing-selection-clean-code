@@ -166,7 +166,7 @@ def step_tables(ctx: Context) -> None:
     rows = tables.final_candidates(summary, candidate_data, ctx.genome_num, refseq_sorted, cds_dict,
                                    tables.chromosome_lengths(p.ref_fai))
     tables.save_final_candidates(rows, p.final_candidates_xlsx)
-    tables.statistics(p, ctx.genome_num)
+    tables.write_statistics(p, ctx.genome_num)
 
 
 def _random_state_file(p: Paths) -> str:

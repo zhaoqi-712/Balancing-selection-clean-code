@@ -40,6 +40,8 @@ def load_clinker_table(file_path: str, output_path: str) -> pd.DataFrame:
                     upstream_gene = downstream_gene = region_genes[0]
                 elif len(region_genes) == 2:
                     upstream_gene, downstream_gene = region_genes
+                else:
+                    raise ValueError(f"{file_path}: region name '{region_name}' is not '<gene>' or '<gene>-<gene>'")
                 query_genome, query_label = query[1], query[4]
                 target = current_title[1].strip().split("__")
                 target_genome, target_label = target[1], target[4]
@@ -204,10 +206,12 @@ def idiomorph_genes(region: str, upstream_gene: str, downstream_gene: str, df_re
 # --- proteins -----------------------------------------------------------------------------------------
 
 def find_file(folder: str, accession: str, suffix: str):
-    matches = glob.glob(os.path.join(folder, f"*{accession}*{suffix}"))
+    matches = sorted(glob.glob(os.path.join(glob.escape(folder), f"*__{glob.escape(accession)}__*{suffix}")))
     if not matches:
-        log.warning("Warning: No genome assembly found for %s", accession)
-        return False
+        log.warning("No %s file found for %s in %s", suffix, accession, folder)
+        return None
+    if len(matches) > 1:
+        log.warning("Several %s files for %s, using %s", suffix, accession, os.path.basename(matches[0]))
     return matches[0]
 
 

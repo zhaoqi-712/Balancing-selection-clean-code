@@ -7,6 +7,7 @@ the comparisons in clinker's output.
 from __future__ import annotations
 
 import os
+import subprocess
 
 from . import tools
 from .log import get_logger
@@ -53,7 +54,7 @@ def run_clinker(sequence_path: str, output_path: str, identity: float, mode: str
         try:
             tools.run(cmd)
             outputs.append(out)
-        except tools.subprocess.CalledProcessError as err:
+        except subprocess.CalledProcessError as err:
             log.error("clinker failed for %s: %s", folder, err)
     log.info("clinker (%s): %d regions, outputs in %s", mode, len(outputs), output_path)
     return outputs
