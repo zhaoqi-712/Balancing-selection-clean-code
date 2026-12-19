@@ -1,4 +1,5 @@
 """Resume logic of pipeline.run_pipeline, with fake steps."""
+
 import os
 
 import pytest
@@ -12,8 +13,10 @@ def cfg(tmp_path):
     acc = tmp_path / "acc.txt"
     acc.write_text("GCA_1.1\nGCA_2.1\n")
     cfg_file = tmp_path / "cfg.yml"
-    cfg_file.write_text(f"species: sp\nreference_genome: GCF_1.1\naugustus_species: sp\nbase_path: {tmp_path}\n"
-                        f"assembly_list: {acc}\n")
+    cfg_file.write_text(
+        f"species: sp\nreference_genome: GCF_1.1\naugustus_species: sp\nbase_path: {tmp_path}\n"
+        f"assembly_list: {acc}\n"
+    )
     return load_config(str(cfg_file))
 
 
@@ -27,8 +30,10 @@ def fake_steps(monkeypatch, tmp_path):
         def func(ctx):
             calls.append(name)
             out.write_text(name)
-        return pipeline.Step(name, name, func, lambda p, out=out: [str(out)], keys,
-                             clean=lambda p, out=out: [str(out)])
+
+        return pipeline.Step(
+            name, name, func, lambda p, out=out: [str(out)], keys, clean=lambda p, out=out: [str(out)]
+        )
 
     steps = [make("a", ["depth"]), make("b", ["seed"]), make("c", ["clinker"])]
     monkeypatch.setattr(pipeline, "STEPS", steps)
@@ -75,6 +80,7 @@ def test_force_and_dry_run(cfg, fake_steps):
 def test_failed_step_is_not_marked_done(cfg, monkeypatch, fake_steps):
     def boom(ctx):
         raise RuntimeError("boom")
+
     pipeline.STEPS[1].func = boom
     with pytest.raises(RuntimeError):
         pipeline.run_pipeline(cfg)
@@ -89,6 +95,7 @@ def test_safe_remove_refuses_outside(tmp_path):
 def test_align_removes_leftovers_of_interrupted_runs(tmp_path, monkeypatch):
     """Sort chunks, temporary folders and partial BAMs of an interrupted run are removed before aligning."""
     from balsel import download, tools
+
     out = tmp_path / "alignment"
     out.mkdir()
     bam = out / "alignment_x.sorted.bam"
@@ -101,8 +108,12 @@ def test_align_removes_leftovers_of_interrupted_runs(tmp_path, monkeypatch):
     def fake_run(cmd, **kw):
         calls.append(cmd)
         if cmd[0] == "bash":
-            names = [p.name for p in out.iterdir()]     # only the fresh temporary folder is left
-            assert len(names) == 1 and names[0].startswith(".samtools_sort_") and names[0] != ".samtools_sort_abc"
+            names = [p.name for p in out.iterdir()]  # only the fresh temporary folder is left
+            assert (
+                len(names) == 1
+                and names[0].startswith(".samtools_sort_")
+                and names[0] != ".samtools_sort_abc"
+            )
             (out / "alignment_x.sorted.bam.part").write_text("new")
 
     monkeypatch.setattr(tools, "require", lambda *a: None)

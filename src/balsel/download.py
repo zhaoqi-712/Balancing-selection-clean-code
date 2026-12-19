@@ -2,14 +2,15 @@
 
 Ported from legacy ``prepare_alignment.py``.
 """
+
 from __future__ import annotations
 
 import glob
 import gzip
 import os
-import subprocess
 import shlex
 import shutil
+import subprocess
 import tempfile
 import zipfile
 
@@ -26,7 +27,8 @@ def read_assembly_list(path: str) -> list[str]:
 
 def download_genomes(assembly_list: str, assembly_dir: str) -> list[str]:
     """Download every accession of ``assembly_list`` with NCBI datasets and keep the genomic FASTA as
-    ``<acc>_<original file name>``. Returns the accessions that failed."""
+    ``<acc>_<original file name>``. Returns the accessions that failed.
+    """
     os.makedirs(assembly_dir, exist_ok=True)
     tools.require("datasets")
     failed = []
@@ -34,8 +36,18 @@ def download_genomes(assembly_list: str, assembly_dir: str) -> list[str]:
         log.info("Downloading %s", acc)
         zip_path = os.path.join(assembly_dir, f"{acc}.zip")
         try:
-            tools.run(["datasets", "download", "genome", "accession", acc, "--filename", zip_path,
-                       "--no-progressbar"])
+            tools.run(
+                [
+                    "datasets",
+                    "download",
+                    "genome",
+                    "accession",
+                    acc,
+                    "--filename",
+                    zip_path,
+                    "--no-progressbar",
+                ]
+            )
             with zipfile.ZipFile(zip_path) as zf:
                 members = [m for m in zf.namelist() if "genomic.fna" in m]
                 if not members:
@@ -66,7 +78,8 @@ def header_prefix(filepath: str) -> str:
 def prefix_fasta_headers(filepath: str) -> None:
     """Write ``>prefix + original header`` for every record, so that sequence names are unique across
     assemblies in the BAM file. Safe to call twice: headers that already start with the prefix are
-    left alone (the thesis code added the prefix again on every run)."""
+    left alone (the thesis code added the prefix again on every run).
+    """
     prefix = header_prefix(filepath)
     tmp = f"{filepath}.tmp"
     with open(filepath) as src, open(tmp, "w") as dst:
@@ -87,8 +100,20 @@ def download_reference(reference: str, ref_dir: str) -> tuple[str, str]:
     gff = os.path.join(ref_dir, f"{reference}_genomic.gff")
     found_fasta = found_gff = False
     try:
-        tools.run(["datasets", "download", "genome", "accession", reference, "--filename", zip_path,
-                   "--include", "genome,gff3", "--no-progressbar"])
+        tools.run(
+            [
+                "datasets",
+                "download",
+                "genome",
+                "accession",
+                reference,
+                "--filename",
+                zip_path,
+                "--include",
+                "genome,gff3",
+                "--no-progressbar",
+            ]
+        )
         with zipfile.ZipFile(zip_path) as zf:
             for member in zf.namelist():
                 if member.endswith("genomic.fna"):
@@ -131,7 +156,8 @@ def gff_seq_ids(gff: str) -> set[str]:
 def copy_reference(reference: str, fasta_in: str, gff_in: str, ref_dir: str) -> tuple[str, str]:
     """Use a local reference: copy ``fasta_in`` and ``gff_in`` (GFF3) to the same names a download
     would give, ``<ref_dir>/<reference>_genomic.{fna,gff}``. Stops when the GFF names no sequence of the
-    FASTA (for example "chr1" against "NC_007194.1")."""
+    FASTA (for example "chr1" against "NC_007194.1").
+    """
     os.makedirs(ref_dir, exist_ok=True)
     fasta = os.path.join(ref_dir, f"{reference}_genomic.fna")
     gff = os.path.join(ref_dir, f"{reference}_genomic.gff")
@@ -139,12 +165,17 @@ def copy_reference(reference: str, fasta_in: str, gff_in: str, ref_dir: str) -> 
     if not seqs_fasta:
         raise RuntimeError(f"reference_fasta {fasta_in} has no FASTA records")
     if not seqs_fasta & seqs_gff:
-        raise RuntimeError(f"reference_gff {gff_in} names none of the sequences in reference_fasta {fasta_in} "
-                           f"(GFF: {', '.join(sorted(seqs_gff)[:3])}; FASTA: {', '.join(sorted(seqs_fasta)[:3])})")
+        raise RuntimeError(
+            f"reference_gff {gff_in} names none of the sequences in reference_fasta {fasta_in} "
+            f"(GFF: {', '.join(sorted(seqs_gff)[:3])}; FASTA: {', '.join(sorted(seqs_fasta)[:3])})"
+        )
     missing = seqs_gff - seqs_fasta
     if missing:
-        log.warning("reference_gff: %d sequence IDs are not in reference_fasta (e.g. %s)", len(missing),
-                    sorted(missing)[0])
+        log.warning(
+            "reference_gff: %d sequence IDs are not in reference_fasta (e.g. %s)",
+            len(missing),
+            sorted(missing)[0],
+        )
     shutil.copyfile(fasta_in, fasta)
     shutil.copyfile(gff_in, gff)
     log.info("Local reference copied: %s, %s", fasta, gff)
@@ -170,17 +201,21 @@ def local_fasta_files(folder: str) -> list[str]:
 def local_assembly_ids(n: int) -> list[str]:
     """IDs for local assemblies, shaped like NCBI accessions (``LOC_000001.1``) so that the rest of the
     pipeline, which takes the assembly from the first two "_"-separated fields of a contig name, works
-    unchanged, and no ID is the prefix of another."""
+    unchanged, and no ID is the prefix of another.
+    """
     return [f"{LOCAL_ID_PREFIX}_{i:06d}.1" for i in range(1, n + 1)]
 
 
 def write_local_assembly_list(folder: str, list_path: str, table_path: str) -> list[tuple[str, str]]:
     """Number the FASTA files of ``folder``; write the IDs to ``list_path`` (the assembly list of the run)
-    and ``ID<TAB>file`` to ``table_path``. Returns [(ID, file path)]."""
+    and ``ID<TAB>file`` to ``table_path``. Returns [(ID, file path)].
+    """
     files = local_fasta_files(folder)
     if not files:
-        raise RuntimeError(f"assembly_folder {folder} has no FASTA files ({', '.join(LOCAL_FASTA_EXTENSIONS)}, "
-                           "optionally .gz)")
+        raise RuntimeError(
+            f"assembly_folder {folder} has no FASTA files ({', '.join(LOCAL_FASTA_EXTENSIONS)}, "
+            "optionally .gz)"
+        )
     pairs = list(zip(local_assembly_ids(len(files)), files))
     os.makedirs(os.path.dirname(list_path), exist_ok=True)
     text = "".join(f"{acc}\n" for acc, _ in pairs)
@@ -200,7 +235,8 @@ def _read_text(path: str) -> str:
 
 def copy_local_assemblies(folder: str, assembly_dir: str) -> list[str]:
     """Copy the FASTA files of ``folder`` to ``<assembly_dir>/<ID>_genomic.fna`` (unzipping .gz) and prefix
-    their headers as for a download. Returns the IDs."""
+    their headers as for a download. Returns the IDs.
+    """
     os.makedirs(assembly_dir, exist_ok=True)
     files = local_fasta_files(folder)
     ids = local_assembly_ids(len(files))
@@ -217,13 +253,20 @@ def copy_local_assemblies(folder: str, assembly_dir: str) -> list[str]:
 def assembly_files(assembly_list: str, assembly_dir: str) -> list[str]:
     """FASTA files in ``assembly_dir`` whose name contains an accession of the list (sorted)."""
     names = read_assembly_list(assembly_list)
-    all_files = sorted(glob.glob(os.path.join(assembly_dir, "*.fna")) +
-                       glob.glob(os.path.join(assembly_dir, "*.fa")))
+    all_files = sorted(
+        glob.glob(os.path.join(assembly_dir, "*.fna")) + glob.glob(os.path.join(assembly_dir, "*.fa"))
+    )
     return [f for f in all_files if any(name in os.path.basename(f) for name in names)]
 
 
-def align_assemblies(assembly_list: str, ref_assembly: str, assembly_dir: str, bam: str,
-                     preset: str = "asm5", threads: int | None = None) -> str:
+def align_assemblies(
+    assembly_list: str,
+    ref_assembly: str,
+    assembly_dir: str,
+    bam: str,
+    preset: str = "asm5",
+    threads: int | None = None,
+) -> str:
     """minimap2 -ax <preset> --secondary=no | samtools sort, then index."""
     tools.require("minimap2", "samtools")
     os.makedirs(os.path.dirname(bam), exist_ok=True)
@@ -239,7 +282,9 @@ def align_assemblies(assembly_list: str, ref_assembly: str, assembly_dir: str, b
     out_dir = os.path.dirname(bam)
     part = f"{bam}.part"
     # leftovers of interrupted runs: old-style sort chunks, temporary folders and partial BAMs
-    stale = glob.glob(f"{glob.escape(bam)}.tmp.*.bam") + glob.glob(os.path.join(glob.escape(out_dir), ".samtools_sort_*"))
+    stale = glob.glob(f"{glob.escape(bam)}.tmp.*.bam") + glob.glob(
+        os.path.join(glob.escape(out_dir), ".samtools_sort_*")
+    )
     stale += [part] if os.path.exists(part) else []
     for path in stale:
         log.warning("Removing leftover of an interrupted alignment: %s", path)
@@ -249,13 +294,15 @@ def align_assemblies(assembly_list: str, ref_assembly: str, assembly_dir: str, b
             os.remove(path)
     tmp_dir = tempfile.mkdtemp(prefix=".samtools_sort_", dir=out_dir)
     q = shlex.quote
-    cmd = (f"minimap2 -ax {preset} --secondary=no {thread_opt}{q(ref_assembly)} {' '.join(q(f) for f in files)} "
-           f"| samtools view -bS - | samtools sort -T {q(os.path.join(tmp_dir, 'chunk'))} -o {q(part)}")
+    cmd = (
+        f"minimap2 -ax {preset} --secondary=no {thread_opt}{q(ref_assembly)} {' '.join(q(f) for f in files)} "
+        f"| samtools view -bS - | samtools sort -T {q(os.path.join(tmp_dir, 'chunk'))} -o {q(part)}"
+    )
     try:
         tools.run(["bash", "-o", "pipefail", "-c", cmd])
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
-    tools.run(["samtools", "quickcheck", "-v", part])   # fails on a truncated or unreadable BAM
+    tools.run(["samtools", "quickcheck", "-v", part])  # fails on a truncated or unreadable BAM
     os.replace(part, bam)
     tools.run(["samtools", "index", bam])
     log.info("Alignment written to %s", bam)

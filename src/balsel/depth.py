@@ -2,6 +2,7 @@
 
 Ported from legacy ``depth_calculation.py``.
 """
+
 from __future__ import annotations
 
 import bisect
@@ -29,7 +30,8 @@ def base_depth(bam: str, output_file: str) -> str:
 
 def average_depth(depth_file: str, gff_file: str, output_file: str) -> str:
     """Mean depth over the positions of ``depth_file`` that fall inside each feature of ``gff_file``.
-    Writes the GFF columns plus "average_depth" and "included_bases" (positions found)."""
+    Writes the GFF columns plus "average_depth" and "included_bases" (positions found).
+    """
     depth_df = pd.read_csv(depth_file, sep="\t", names=["seq_ID", "pos", "depth"])
     # per sequence: positions in increasing order, so the positions of a feature are one slice
     depth_by_seq = {}
@@ -75,7 +77,8 @@ def merge_positions(bed_in: str, bed_out: str, distance: int) -> str:
 
 def filter_region_length(bed_in: str, bed_out: str, min_length: int) -> str:
     """Keep merged regions with end - start - 1 > ``min_length`` (the thesis definition of length;
-    one less than the BED length)."""
+    one less than the BED length).
+    """
     with open(bed_in) as infile, open(bed_out, "w") as outfile:
         for line in infile:
             cols = line.strip().split()
@@ -112,13 +115,15 @@ def filter_positions_in_regions(depth_file: str, region_bed: str, output_file: s
                 continue
             pos = int(pos)
             starts, max_ends = lookup[seqid]
-            idx = bisect.bisect_left(starts, pos) - 1      # last region with start < pos
+            idx = bisect.bisect_left(starts, pos) - 1  # last region with start < pos
             if idx >= 0 and pos <= max_ends[idx]:
                 out.write(line)
     return output_file
 
 
-def intermediate_depth_positions(base: str, lower: float, upper: float, distance: int, min_length: int) -> str:
+def intermediate_depth_positions(
+    base: str, lower: float, upper: float, distance: int, min_length: int
+) -> str:
     """Positions of the per-base depth file that lie in merged intermediate-depth regions."""
     tmp_dir = os.path.dirname(base)
     filtered_bed = f"{tmp_dir}/filtered_nucleotides.bed"
@@ -133,8 +138,17 @@ def intermediate_depth_positions(base: str, lower: float, upper: float, distance
     return positions
 
 
-def calculate_depth_all(gene_depth: str, region_depth: str, bam: str, base_depth_file: str, gff_file: str,
-                        lower: float, upper: float, distance: int, min_length: int) -> None:
+def calculate_depth_all(
+    gene_depth: str,
+    region_depth: str,
+    bam: str,
+    base_depth_file: str,
+    gff_file: str,
+    lower: float,
+    upper: float,
+    distance: int,
+    min_length: int,
+) -> None:
     """Depth per base, mean depth per gene, and mean depth per gene over intermediate-depth regions."""
     base = base_depth(bam, base_depth_file)
     average_depth(base, gff_file, gene_depth)

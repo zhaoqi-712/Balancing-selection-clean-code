@@ -1,13 +1,14 @@
 """tables.py and sequences.py compared with the thesis code on the synthetic case of test_positions."""
+
 import json
 import os
 import random
 
 import pytest
+from test_positions import synthetic_case
 
 from balsel import positions, sequences, tables
 from balsel.config import default_config
-from test_positions import synthetic_case
 
 
 def summary_via_json(tmp_path, seed):
@@ -44,6 +45,7 @@ def test_tables_match_legacy(tmp_path, legacy, seed):
     tables.region_genes(summary, refseq, ann, str(tmp_path / "new.csv"), str(tmp_path / "new.txt"))
     # P2-R4 fix: the new lists are the old lists plus the genes that contain the whole region
     import csv as _csv
+
     old_rows = list(_csv.DictReader(open(tmp_path / "old.csv")))
     new_rows = list(_csv.DictReader(open(tmp_path / "new.csv")))
     assert [r["genomic_region"] for r in old_rows] == [r["genomic_region"] for r in new_rows]
@@ -58,14 +60,28 @@ def test_tables_match_legacy(tmp_path, legacy, seed):
     all_new = sorted({g for r in new_rows for g in r["RefSeq_genes"].split("|") if g})
     assert (tmp_path / "new.txt").read_text().split() == all_new
 
-    candidate_data = [{"seq_ID": "chr1", "source": "AUGUSTUS", "type": "transcript", "start": g["start"],
-                       "end": g["end"], "score": ".", "strand": "+", "phase": ".", "id": g["id"],
-                       "depth": rng.uniform(2.3, 8.7), "included_bases": 150}
-                      for g in ann["chr1"] if rng.random() < 0.5]
+    candidate_data = [
+        {
+            "seq_ID": "chr1",
+            "source": "AUGUSTUS",
+            "type": "transcript",
+            "start": g["start"],
+            "end": g["end"],
+            "score": ".",
+            "strand": "+",
+            "phase": ".",
+            "id": g["id"],
+            "depth": rng.uniform(2.3, 8.7),
+            "included_bases": 150,
+        }
+        for g in ann["chr1"]
+        if rng.random() < 0.5
+    ]
     cds = {g["id"]: f"XP_{i}" for i, g in enumerate(refseq["chr1"]) if i % 3}
     lengths = {"chr1": 123456}
-    assert tables.final_candidates(summary, candidate_data, 11, refseq, cds, lengths) == \
-        old.find_final_candidates(summary, candidate_data, 11, refseq, cds, lengths)
+    assert tables.final_candidates(
+        summary, candidate_data, 11, refseq, cds, lengths
+    ) == old.find_final_candidates(summary, candidate_data, 11, refseq, cds, lengths)
 
 
 def write_assemblies(directory, accs, rng, contig_len=150000):
@@ -91,15 +107,35 @@ def test_group_extraction_matches_legacy(tmp_path, legacy, seed):
     random.seed(42)
     for item in summary:
         loci = item["up_down_loci"]
-        sequences.extract_group(loci["ref_up_down_loci"], item["region_name"], "ref_allele", str(asm_dir),
-                                str(out_new), 5000, 3, ["GCF_1.1"])
-        sequences.extract_group(loci["diver_up_down_loci"], item["region_name"], "diver_allele", str(asm_dir),
-                                str(out_new), 5000, 3, ["GCF_1.1"])
+        sequences.extract_group(
+            loci["ref_up_down_loci"],
+            item["region_name"],
+            "ref_allele",
+            str(asm_dir),
+            str(out_new),
+            5000,
+            3,
+            ["GCF_1.1"],
+        )
+        sequences.extract_group(
+            loci["diver_up_down_loci"],
+            item["region_name"],
+            "diver_allele",
+            str(asm_dir),
+            str(out_new),
+            5000,
+            3,
+            ["GCF_1.1"],
+        )
     assert random.getstate() == state_old
 
     def tree(root):
-        return {os.path.relpath(os.path.join(d, f), root): open(os.path.join(d, f)).read()
-                for d, _, files in os.walk(root) for f in files}
+        return {
+            os.path.relpath(os.path.join(d, f), root): open(os.path.join(d, f)).read()
+            for d, _, files in os.walk(root)
+            for f in files
+        }
+
     t_old, t_new = tree(out_old), tree(out_new)
     assert t_old and t_old == t_new
 
@@ -115,15 +151,25 @@ def test_random_select_matches_legacy(legacy):
 
 
 def test_sequence_label():
-    assert sequences.sequence_label("GCA_1.1_GCA_1.1_ASM1v1_NW_123.1", "/x/GCA_1.1_GCA_1.1_ASM1v1_genomic.fna") \
+    assert (
+        sequences.sequence_label("GCA_1.1_GCA_1.1_ASM1v1_NW_123.1", "/x/GCA_1.1_GCA_1.1_ASM1v1_genomic.fna")
         == "NW_123.1"
+    )
     assert sequences.sequence_label("NC_007194.1", "/x/GCF_000002655.1_genomic.fna") == "NC_007194.1"
 
 
 def test_region_genes_include_gene_that_contains_region(tmp_path):
-    summary = [{"region_name": "g2.t1", "position_info": {"position": {"seq_ID": "c", "start": 100, "end": 200}}}]
-    refseq = {"c": [{"id": "BIG", "start": 50, "end": 500}, {"id": "IN", "start": 120, "end": 180},
-                    {"id": "LEFT", "start": 10, "end": 100}, {"id": "OUT", "start": 201, "end": 300}]}
+    summary = [
+        {"region_name": "g2.t1", "position_info": {"position": {"seq_ID": "c", "start": 100, "end": 200}}}
+    ]
+    refseq = {
+        "c": [
+            {"id": "BIG", "start": 50, "end": 500},
+            {"id": "IN", "start": 120, "end": 180},
+            {"id": "LEFT", "start": 10, "end": 100},
+            {"id": "OUT", "start": 201, "end": 300},
+        ]
+    }
     aug = {"c": [{"id": "g2.t1", "start": 100, "end": 200}]}
     rows = tables.region_genes(summary, refseq, aug, str(tmp_path / "r.csv"), str(tmp_path / "r.txt"))
     assert rows[0][4] == "BIG|IN|LEFT"
@@ -131,17 +177,34 @@ def test_region_genes_include_gene_that_contains_region(tmp_path):
 
 
 def test_dropped_regions_table(tmp_path):
-    rows = [{"genomic_region": "g1.t1", "seq_ID": "c", "start": 1, "end": 9, "reason": "at sequence end",
-             "detail": "no upstream flank genes"}]
+    rows = [
+        {
+            "genomic_region": "g1.t1",
+            "seq_ID": "c",
+            "start": 1,
+            "end": 9,
+            "reason": "at sequence end",
+            "detail": "no upstream flank genes",
+        }
+    ]
     tables.write_dropped_regions(rows, str(tmp_path / "d.tsv"))
-    assert (tmp_path / "d.tsv").read_text().splitlines()[1] == "g1.t1\tc\t1\t9\tat sequence end\tno upstream flank genes"
+    assert (tmp_path / "d.tsv").read_text().splitlines()[
+        1
+    ] == "g1.t1\tc\t1\t9\tat sequence end\tno upstream flank genes"
 
 
 def test_refseq_gene_lists_count_each_gene_once():
     """Several mRNAs of one gene (same locus_tag) are listed once (Neurospora, Botrytis RefSeq GFF)."""
     from balsel import tables
-    ann = {"chr1": [{"id": "NCU1", "start": 100, "end": 900}, {"id": "NCU1", "start": 150, "end": 900},
-                    {"id": "NCU2", "start": 950, "end": 1200}, {"id": "NCU2", "start": 960, "end": 1100}]}
+
+    ann = {
+        "chr1": [
+            {"id": "NCU1", "start": 100, "end": 900},
+            {"id": "NCU1", "start": 150, "end": 900},
+            {"id": "NCU2", "start": 950, "end": 1200},
+            {"id": "NCU2", "start": 960, "end": 1100},
+        ]
+    }
     genes, cds = tables.reference_genes_overlapping(ann, "chr1", 500, 1000, {"NCU1": "XP_1", "NCU2": "XP_2"})
     assert genes == ["NCU1", "NCU2"] and cds == ["XP_1", "XP_2"]
     assert tables.unique_ids(ann["chr1"]) == ["NCU1", "NCU2"]

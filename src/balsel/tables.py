@@ -2,6 +2,7 @@
 
 Ported from legacy ``make_outputs.py`` (find_region_gene, extract_candidates) and ``sta_summary.py``.
 """
+
 from __future__ import annotations
 
 import csv
@@ -16,13 +17,15 @@ from .log import get_logger
 log = get_logger("tables")
 
 
-def region_genes(summary: list[dict], annotation_refseq: dict, annotation_augustus: dict, region_csv: str,
-                 refseq_txt: str) -> list[list]:
+def region_genes(
+    summary: list[dict], annotation_refseq: dict, annotation_augustus: dict, region_csv: str, refseq_txt: str
+) -> list[list]:
     """CSV of RefSeq and AUGUSTUS genes per candidate region, and the sorted list of all RefSeq genes
     (input for the GO analysis).
 
     P2-R4 fix (phase 3): a gene is listed when it overlaps the region. The thesis code required its
-    start or its end to lie inside the region, so a gene that contains the whole region was missed."""
+    start or its end to lie inside the region, so a gene that contains the whole region was missed.
+    """
     os.makedirs(os.path.dirname(region_csv), exist_ok=True)
     os.makedirs(os.path.dirname(refseq_txt), exist_ok=True)
     rows, all_refseq = [], []
@@ -37,12 +40,24 @@ def region_genes(summary: list[dict], annotation_refseq: dict, annotation_august
         refseq = unique_ids(f for f in annotation_refseq[seq] if overlaps(f))
         all_refseq.extend(refseq)
         augustus = unique_ids(f for f in annotation_augustus[seq] if overlaps(f))
-        rows.append([name, seq, r_start, r_end, "|".join(refseq), len(refseq), "|".join(augustus), len(augustus)])
+        rows.append(
+            [name, seq, r_start, r_end, "|".join(refseq), len(refseq), "|".join(augustus), len(augustus)]
+        )
 
     with open(region_csv, "w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
-        writer.writerow(["genomic_region", "region_seq", "region_start", "region_end", "RefSeq_genes",
-                         "RefSeq_gene_num", "Augustus_genes", "Augustus_gene_num"])
+        writer.writerow(
+            [
+                "genomic_region",
+                "region_seq",
+                "region_start",
+                "region_end",
+                "RefSeq_genes",
+                "RefSeq_gene_num",
+                "Augustus_genes",
+                "Augustus_gene_num",
+            ]
+        )
         writer.writerows(rows)
     with open(refseq_txt, "w", newline="", encoding="utf-8") as fh:
         for gene in sorted(set(all_refseq)):
@@ -53,7 +68,8 @@ def region_genes(summary: list[dict], annotation_refseq: dict, annotation_august
 
 def write_dropped_regions(rows: list[dict], path: str) -> str:
     """Candidate regions that were not kept, with the reason (phase 3; the thesis code dropped them
-    without a record)."""
+    without a record).
+    """
     cols = ["genomic_region", "seq_ID", "start", "end", "reason", "detail"]
     with open(path, "w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh, delimiter="\t", lineterminator="\n")
@@ -66,7 +82,8 @@ def write_dropped_regions(rows: list[dict], path: str) -> str:
 
 def unique_ids(features) -> list[str]:
     """IDs of ``features`` in order, each once. RefSeq annotations of some species (e.g. Neurospora,
-    Botrytis) have several mRNAs per gene with the same locus_tag; A. fumigatus has none."""
+    Botrytis) have several mRNAs per gene with the same locus_tag; A. fumigatus has none.
+    """
     ids: list[str] = []
     for feature in features:
         if feature["id"] not in ids:
@@ -80,7 +97,7 @@ def reference_genes_overlapping(annotation_sorted: dict, seq: str, start: int, e
     for feature in annotation_sorted[seq]:
         if end < feature["start"] or feature["end"] < start:
             continue
-        if feature["id"] in genes:      # another transcript (mRNA) of the same gene
+        if feature["id"] in genes:  # another transcript (mRNA) of the same gene
             continue
         genes.append(feature["id"])
         if not cds_dict:
@@ -98,8 +115,14 @@ def chromosome_lengths(fai: str) -> dict:
     return lengths
 
 
-def final_candidates(summary: list[dict], candidate_data: list[dict], genome_num: int, annotation_refseq: dict,
-                     cds_dict: dict, lengths: dict) -> list[dict]:
+def final_candidates(
+    summary: list[dict],
+    candidate_data: list[dict],
+    genome_num: int,
+    annotation_refseq: dict,
+    cds_dict: dict,
+    lengths: dict,
+) -> list[dict]:
     """One row per candidate gene (AUGUSTUS) inside a kept region."""
     rows = []
     for item in summary:
@@ -110,23 +133,26 @@ def final_candidates(summary: list[dict], candidate_data: list[dict], genome_num
                 continue
             if not (r_start <= row["start"] <= r_end or r_start <= row["end"] <= r_end):
                 continue
-            genes, cds = reference_genes_overlapping(annotation_refseq, row["seq_ID"], row["start"], row["end"],
-                                                     cds_dict)
-            rows.append({
-                "genomic_region": item["region_name"],
-                "id": row.get("id", "."),
-                "RefSeq_genes": genes,
-                "RefSeq_CDS": cds,
-                "RefSeq_genes_number": len(cds),
-                "seq_ID": row.get("seq_ID", "."),
-                "seq_length": lengths[seq],
-                "start": row.get("start", "."),
-                "end": row.get("end", "."),
-                "gene_length": row["end"] - row["start"],
-                "mean_depth": row.get("depth", "."),
-                "depth_ratio (%)": row["depth"] * 100 / genome_num,
-                "gene_info": row,
-            })
+            genes, cds = reference_genes_overlapping(
+                annotation_refseq, row["seq_ID"], row["start"], row["end"], cds_dict
+            )
+            rows.append(
+                {
+                    "genomic_region": item["region_name"],
+                    "id": row.get("id", "."),
+                    "RefSeq_genes": genes,
+                    "RefSeq_CDS": cds,
+                    "RefSeq_genes_number": len(cds),
+                    "seq_ID": row.get("seq_ID", "."),
+                    "seq_length": lengths[seq],
+                    "start": row.get("start", "."),
+                    "end": row.get("end", "."),
+                    "gene_length": row["end"] - row["start"],
+                    "mean_depth": row.get("depth", "."),
+                    "depth_ratio (%)": row["depth"] * 100 / genome_num,
+                    "gene_info": row,
+                }
+            )
     return rows
 
 
@@ -145,9 +171,21 @@ def save_final_candidates(rows: list[dict], output_file: str) -> str:
 
 # --- statistics (legacy sta_summary.py) ----------------------------------------------------------------
 
+
 def depth_table_to_csv(txt_file: str, csv_file: str, genome_num: int) -> None:
-    header = ["seqid", "source", "feature", "start", "end", "score", "strand", "phase", "id", "mean_depth",
-              "covered_bases"]
+    header = [
+        "seqid",
+        "source",
+        "feature",
+        "start",
+        "end",
+        "score",
+        "strand",
+        "phase",
+        "id",
+        "mean_depth",
+        "covered_bases",
+    ]
     with open(txt_file) as fin, open(csv_file, "w", newline="") as fout:
         writer = csv.writer(fout)
         writer.writerow(header + ["depth_percentage"])
@@ -185,8 +223,15 @@ def write_statistics(paths, genome_num: int) -> None:
 
 # --- insertion analysis (insertions.enabled) --------------------------------------------------------------
 
-def final_insertions(summary: list[dict], genome_num: int, annotation_refseq: dict, cds_dict: dict,
-                     lengths: dict, carriers: dict | None = None) -> list[dict]:
+
+def final_insertions(
+    summary: list[dict],
+    genome_num: int,
+    annotation_refseq: dict,
+    cds_dict: dict,
+    lengths: dict,
+    carriers: dict | None = None,
+) -> list[dict]:
     """One row per kept insertion region. "location" is the one the InterPro step uses (a RefSeq or AUGUSTUS
     gene contains the site: "in gene"). In a gene, "RefSeq_genes" (the candidate genes, read by the InterPro
     table) are the RefSeq genes that overlap the region's candidate AUGUSTUS gene(s) or contain the site;
@@ -194,7 +239,8 @@ def final_insertions(summary: list[dict], genome_num: int, annotation_refseq: di
     neighbouring AUGUSTUS genes. ``carriers`` ({site: insertion assemblies}) adds
     "insertion_carriers_with_anchors": divergent-group assemblies with anchors that carry an insertion at
     the site (the rest of the divergent group are assemblies without a continuous reference alignment
-    there, e.g. a shorter or different sequence or a contig break)."""
+    there, e.g. a shorter or different sequence or a contig break).
+    """
     rows = []
     for item in summary:
         window = item["position_info"]
@@ -207,39 +253,48 @@ def final_insertions(summary: list[dict], genome_num: int, annotation_refseq: di
             # the region's candidate gene(s): the AUGUSTUS host, or the two neighbours around a RefSeq host
             region_length = pos["end"] - pos["start"]
             site_length = int(site["end"]) - int(site["start"]) + 1
-            if region_length > site_length:          # an AUGUSTUS gene hosts the site: the region is that gene
+            if region_length > site_length:  # an AUGUSTUS gene hosts the site: the region is that gene
                 start, end = pos["start"], pos["end"]
-            else:                                    # only a RefSeq gene hosts it: the two neighbouring genes
+            else:  # only a RefSeq gene hosts it: the two neighbouring genes
                 start, end = left["start"], right["end"]
-            genes, cds = reference_genes_overlapping(annotation_refseq, seq, min(start, int(site["start"])),
-                                                     max(end, int(site["end"]) + 1), cds_dict)
+            genes, cds = reference_genes_overlapping(
+                annotation_refseq,
+                seq,
+                min(start, int(site["start"])),
+                max(end, int(site["end"]) + 1),
+                cds_dict,
+            )
             flanking = []
         else:
             genes, cds = [], []
             flanking = reference_genes_overlapping(annotation_refseq, seq, left["start"], right["end"], {})[0]
         n_ref = int(site["reference_assemblies"])
-        rows.append({
-            "genomic_region": item["region_name"],
-            "site": site["site"],
-            "seq_ID": seq,
-            "seq_length": lengths[seq],
-            "site_start": int(site["start"]),
-            "site_end": int(site["end"]),
-            "location": "in gene" if inside else "between genes",
-            "RefSeq_genes": genes,
-            "RefSeq_CDS": cds,
-            "flanking_genes": flanking,
-            "reference_assemblies": n_ref,
-            "insertion_assemblies": int(site["insertion_assemblies"]),
-            "reference_ratio (%)": n_ref * 100 / genome_num,
-            "min_insertion_length": int(float(site["min_length"])),
-            "median_insertion_length": float(site["median_length"]),
-            "max_insertion_length": int(float(site["max_length"])),
-            "ref_group_with_anchors": len(item["up_down_loci"]["ref_up_down_loci"]),
-            "divergent_group_with_anchors": len(item["up_down_loci"]["diver_up_down_loci"]),
-            "insertion_carriers_with_anchors": len(set(item["up_down_loci"]["diver_up_down_loci"])
-                                                   & set((carriers or {}).get(site["site"], []))),
-        })
+        rows.append(
+            {
+                "genomic_region": item["region_name"],
+                "site": site["site"],
+                "seq_ID": seq,
+                "seq_length": lengths[seq],
+                "site_start": int(site["start"]),
+                "site_end": int(site["end"]),
+                "location": "in gene" if inside else "between genes",
+                "RefSeq_genes": genes,
+                "RefSeq_CDS": cds,
+                "flanking_genes": flanking,
+                "reference_assemblies": n_ref,
+                "insertion_assemblies": int(site["insertion_assemblies"]),
+                "reference_ratio (%)": n_ref * 100 / genome_num,
+                "min_insertion_length": int(float(site["min_length"])),
+                "median_insertion_length": float(site["median_length"]),
+                "max_insertion_length": int(float(site["max_length"])),
+                "ref_group_with_anchors": len(item["up_down_loci"]["ref_up_down_loci"]),
+                "divergent_group_with_anchors": len(item["up_down_loci"]["diver_up_down_loci"]),
+                "insertion_carriers_with_anchors": len(
+                    set(item["up_down_loci"]["diver_up_down_loci"])
+                    & set((carriers or {}).get(site["site"], []))
+                ),
+            }
+        )
     return rows
 
 

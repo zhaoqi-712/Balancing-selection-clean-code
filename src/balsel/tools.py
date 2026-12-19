@@ -1,4 +1,5 @@
 """Run external programs with logging."""
+
 from __future__ import annotations
 
 import shutil
@@ -19,8 +20,14 @@ def require(*programs: str) -> None:
         raise ToolError(f"program(s) not found on PATH: {', '.join(missing)}")
 
 
-def run(cmd, stdout_path: str | None = None, check: bool = True, cwd: str | None = None,
-        shell: bool = False, capture_stderr: bool = False) -> subprocess.CompletedProcess:
+def run(
+    cmd,
+    stdout_path: str | None = None,
+    check: bool = True,
+    cwd: str | None = None,
+    shell: bool = False,
+    capture_stderr: bool = False,
+) -> subprocess.CompletedProcess:
     """Run a command. With ``stdout_path`` the standard output is written to that file."""
     text = cmd if isinstance(cmd, str) else " ".join(str(c) for c in cmd)
     log.debug("run: %s", text)

@@ -1,4 +1,5 @@
 """Load and check the YAML run configuration."""
+
 from __future__ import annotations
 
 import copy
@@ -48,7 +49,7 @@ def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
         _deep_update(cfg, overrides)
     validate(cfg)
     for section in ("augustus", "interpro"):
-        if cfg[section]["extra_args"] is None:      # "extra_args:" with no value means no extra options
+        if cfg[section]["extra_args"] is None:  # "extra_args:" with no value means no extra options
             cfg[section]["extra_args"] = []
     # relative paths are relative to the working directory
     cfg["base_path"] = os.path.abspath(cfg["base_path"])
@@ -59,8 +60,9 @@ def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
         if not os.path.isdir(cfg["assembly_folder"]):
             raise ConfigError(f"assembly_folder: folder not found: {cfg['assembly_folder']}")
         # the list of IDs (LOC_000001.1, ...) is written there when a run starts
-        cfg["assembly_list"] = os.path.join(cfg["base_path"], cfg["species"], "genome_accessions",
-                                            LOCAL_ASSEMBLY_LIST)
+        cfg["assembly_list"] = os.path.join(
+            cfg["base_path"], cfg["species"], "genome_accessions", LOCAL_ASSEMBLY_LIST
+        )
     elif not cfg["assembly_list"]:
         cfg["assembly_list"] = os.path.join(cfg["base_path"], "genome_accessions", f"{cfg['species']}.txt")
     cfg["assembly_list"] = os.path.abspath(cfg["assembly_list"])
@@ -81,22 +83,29 @@ def validate(cfg: dict) -> None:
             raise ConfigError(f"{key} must be 'ncbi' (download by accession) or 'local' (files on disk)")
     if cfg["reference_source"] == "ncbi":
         if not cfg["reference_genome"]:
-            raise ConfigError("reference_source: ncbi needs reference_genome, a RefSeq accession such as "
-                              "GCF_000002655.1")
+            raise ConfigError(
+                "reference_source: ncbi needs reference_genome, a RefSeq accession such as GCF_000002655.1"
+            )
         if cfg["reference_fasta"] or cfg["reference_gff"]:
             raise ConfigError("reference_fasta / reference_gff are local files: set reference_source: local")
     elif not (cfg["reference_fasta"] and cfg["reference_gff"]):
-        raise ConfigError("reference_source: local needs reference_fasta and reference_gff (paths to the "
-                          "genome FASTA and its GFF3 annotation)")
+        raise ConfigError(
+            "reference_source: local needs reference_fasta and reference_gff (paths to the "
+            "genome FASTA and its GFF3 annotation)"
+        )
     if cfg["assembly_source"] == "ncbi":
         if cfg["assembly_folder"]:
             raise ConfigError("assembly_folder is a local folder: set assembly_source: local")
     else:
         if not cfg["assembly_folder"]:
-            raise ConfigError("assembly_source: local needs assembly_folder, a folder of assembly FASTA files")
+            raise ConfigError(
+                "assembly_source: local needs assembly_folder, a folder of assembly FASTA files"
+            )
         if cfg["assembly_list"]:
-            raise ConfigError("with assembly_source: local the assemblies are the files in assembly_folder; "
-                              "remove assembly_list")
+            raise ConfigError(
+                "with assembly_source: local the assemblies are the files in assembly_folder; "
+                "remove assembly_list"
+            )
     d = cfg["depth"]
     if not 0 <= d["lower_fraction"] <= d["upper_fraction"] <= 1:
         raise ConfigError("depth: need 0 <= lower_fraction <= upper_fraction <= 1")

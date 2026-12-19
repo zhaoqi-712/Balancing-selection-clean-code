@@ -8,16 +8,17 @@ base 10750, between g10 and g11. Ten assemblies:
 - C1-C2: a 1.5 kb insertion inside one alignment (CIGAR I), a second insertion haplotype;
 - B1: contig ends at the site (cannot be told apart; not a reference assembly).
 """
+
 import json
 import os
 
 import pysam
 import pytest
+from balsel_helpers import make_annotation
 
 from balsel import insertions
 from balsel.config import default_config
 from balsel.paths import Paths
-from balsel_helpers import make_annotation
 
 REF_LEN = 40000
 SITE = 10750
@@ -89,12 +90,16 @@ def test_scan_finds_split_reverse_and_cigar_insertions(bam):
         assert (acc(f"S{i}"), SITE, 2000, "split") in found
     assert (acc("V1"), SITE, 2000, "split") in found
     assert (acc("C1"), SITE, 1500, "cigar") in found
-    assert len(events) == 6        # no event for the reference assemblies or the broken contig
+    assert len(events) == 6  # no event for the reference assemblies or the broken contig
 
 
 def test_short_insertions_are_ignored(bam):
     assert {e.accession for e in insertions.scan_insertions(bam, 1600, 50)} == {
-        acc("S1"), acc("S2"), acc("S3"), acc("V1")}
+        acc("S1"),
+        acc("S2"),
+        acc("S3"),
+        acc("V1"),
+    }
 
 
 def test_site_counts_reference_assemblies(bam, tmp_path):
@@ -103,7 +108,7 @@ def test_site_counts_reference_assemblies(bam, tmp_path):
     site = sites[0]
     assert site.reference == [acc("R1"), acc("R2"), acc("R3")]
     assert len(site.insertion) == 6
-    assert site.lengths() == [1500, 1500, 2000, 2000, 2000, 2000]   # two insertion haplotypes
+    assert site.lengths() == [1500, 1500, 2000, 2000, 2000, 2000]  # two insertion haplotypes
     with open(tmp_path / "bp.txt") as fh:
         assert fh.read() == f"chr1\t{SITE}\t6\t1500,1500,2000,2000,2000,2000\n"
     read = insertions.read_sites(str(tmp_path / "sites.tsv"))[0]
@@ -171,8 +176,19 @@ def test_insertion_outputs_have_their_own_folder():
     p = Paths.from_config(cfg)
     q = p.insertion()
     assert q.bam == p.bam and q.gene_depth == p.gene_depth and q.ref_assembly == p.ref_assembly
-    for name in ("summary_json", "results", "final_candidates_xlsx", "seq_visualization", "clinker_results",
-                 "seq_interpro", "interpro_xlsx", "protein_dir", "state_dir", "statistics", "dropped_regions_tsv"):
+    for name in (
+        "summary_json",
+        "results",
+        "final_candidates_xlsx",
+        "seq_visualization",
+        "clinker_results",
+        "seq_interpro",
+        "interpro_xlsx",
+        "protein_dir",
+        "state_dir",
+        "statistics",
+        "dropped_regions_tsv",
+    ):
         assert getattr(q, name).startswith("/b/sp/insertions/"), name
         assert getattr(q, name) != getattr(p, name)
     assert os.path.basename(q.final_candidates_xlsx) == "sp_final_insertions.xlsx"
@@ -180,14 +196,18 @@ def test_insertion_outputs_have_their_own_folder():
 
 def test_insertion_steps_write_to_their_own_folder(tmp_path):
     """Steps insertion_sites, insertion_regions and insertion_tables on the synthetic BAM, with the
-    reference files a run would have; the depth result folders are not touched."""
+    reference files a run would have; the depth result folders are not touched.
+    """
     from balsel import pipeline
     from balsel.config import load_config
+
     base = tmp_path / "run"
     (base / "genome_accessions").mkdir(parents=True)
     (base / "genome_accessions" / "sp.txt").write_text("\n".join(ALL) + "\n")
-    (tmp_path / "c.yml").write_text(f"species: sp\naugustus_species: x\nbase_path: {base}\n"
-                                    "reference_genome: GCF_1.1\ninsertions: {enabled: true}\n")
+    (tmp_path / "c.yml").write_text(
+        f"species: sp\naugustus_species: x\nbase_path: {base}\n"
+        "reference_genome: GCF_1.1\ninsertions: {enabled: true}\n"
+    )
     cfg = load_config(str(tmp_path / "c.yml"))
     ctx = pipeline.Context(cfg)
     p = ctx.paths
@@ -195,15 +215,25 @@ def test_insertion_steps_write_to_their_own_folder(tmp_path):
         os.makedirs(d, exist_ok=True)
     write_bam(p.bam, synthetic_reads())
     genes = make_annotation()["chr1"]
-    with open(p.gff_refseq, "w") as ref, open(p.gff_refseq_filtered, "w") as mrna, \
-            open(p.gff_augustus_filtered, "w") as aug, open(p.gene_depth, "w") as dep:
+    with (
+        open(p.gff_refseq, "w") as ref,
+        open(p.gff_refseq_filtered, "w") as mrna,
+        open(p.gff_augustus_filtered, "w") as aug,
+        open(p.gene_depth, "w") as dep,
+    ):
         for n, g in enumerate(genes, 1):
             tag = f"TST_{n:05d}"
-            ref.write(f"chr1\tRefSeq\tCDS\t{g['start']}\t{g['end']}\t.\t+\t0\tID=cds-XP_{n}.1;Parent=rna-XM_{n}.1;"
-                      f"locus_tag={tag};protein_id=XP_{n}.1\n")
-            mrna.write(f"chr1\tRefSeq\tmRNA\t{g['start']}\t{g['end']}\t.\t+\t.\tID=rna-XM_{n}.1;locus_tag={tag}\n")
+            ref.write(
+                f"chr1\tRefSeq\tCDS\t{g['start']}\t{g['end']}\t.\t+\t0\tID=cds-XP_{n}.1;Parent=rna-XM_{n}.1;"
+                f"locus_tag={tag};protein_id=XP_{n}.1\n"
+            )
+            mrna.write(
+                f"chr1\tRefSeq\tmRNA\t{g['start']}\t{g['end']}\t.\t+\t.\tID=rna-XM_{n}.1;locus_tag={tag}\n"
+            )
             aug.write(f"chr1\tAUGUSTUS\ttranscript\t{g['start']}\t{g['end']}\t0.9\t+\t.\tg{n}.t1\n")
-            dep.write(f"chr1\tAUGUSTUS\ttranscript\t{g['start']}\t{g['end']}\t0.9\t+\t.\tg{n}.t1\t10.0\t501\n")
+            dep.write(
+                f"chr1\tAUGUSTUS\ttranscript\t{g['start']}\t{g['end']}\t0.9\t+\t.\tg{n}.t1\t10.0\t501\n"
+            )
     with open(p.ref_fai, "w") as fh:
         fh.write(f"chr1\t{REF_LEN}\t6\t{REF_LEN}\t{REF_LEN + 1}\n")
 
@@ -214,6 +244,7 @@ def test_insertion_steps_write_to_their_own_folder(tmp_path):
         assert all(os.path.exists(o) for o in step.outputs(p)), name
 
     import pandas as pd
+
     q = p.insertion()
     table = pd.read_excel(q.final_candidates_xlsx)
     assert list(table["genomic_region"]) == ["g10.t1-g11.t1"]
@@ -231,12 +262,20 @@ def test_insertion_steps_write_to_their_own_folder(tmp_path):
     seq_step = pipeline.STEPS[pipeline.STEP_NAMES.index("insertion_sequences")]
     assert all(o.startswith(os.path.join(p.main, "insertions")) for o in seq_step.outputs(p))
     assert [s.name for s in pipeline.STEPS if s.name.startswith("insertion")] == [
-        "insertion_sites", "insertion_regions", "insertion_tables", "insertion_sequences",
-        "insertion_clinker_plots", "insertion_interpro_sequences", "insertion_clinker_data", "insertion_interpro"]
+        "insertion_sites",
+        "insertion_regions",
+        "insertion_tables",
+        "insertion_sequences",
+        "insertion_clinker_plots",
+        "insertion_interpro_sequences",
+        "insertion_clinker_data",
+        "insertion_interpro",
+    ]
 
 
 def test_insertion_steps_are_off_by_default():
     from balsel import pipeline
+
     cfg = default_config()
     assert not any(s.enabled(cfg) for s in pipeline.STEPS if s.name.startswith("insertion"))
 
@@ -260,7 +299,7 @@ def test_site_right_before_gene_start_is_between_genes():
 
 def test_few_insertion_carriers_are_dropped(bam, tmp_path):
     cfg = default_config()
-    cfg["insertions"]["min_carrier_fraction"] = 0.7      # 7 of 10 needed, 6 carry the insertion
+    cfg["insertions"]["min_carrier_fraction"] = 0.7  # 7 of 10 needed, 6 carry the insertion
     summary, dropped = run_analysis(bam, tmp_path, cfg)
     assert summary == []
     assert [d["reason"] for d in dropped] == ["few insertion carriers"]

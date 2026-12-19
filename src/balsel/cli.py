@@ -1,4 +1,5 @@
 """Command line: ``balsel run``, ``balsel steps``, ``balsel check-config``."""
+
 from __future__ import annotations
 
 import argparse
@@ -15,7 +16,8 @@ HASH_SEED = "0"
 def _ensure_hash_seed(argv: list[str]) -> None:
     """Restart with PYTHONHASHSEED=0 if it is not set: the order of some set() operations (inherited
     from the thesis code) feeds the random assembly draws, so a fixed hash seed is needed for
-    reproducible results."""
+    reproducible results.
+    """
     if os.environ.get("PYTHONHASHSEED") == HASH_SEED or os.environ.get("BALSEL_NO_REEXEC"):
         return
     env = dict(os.environ, PYTHONHASHSEED=HASH_SEED)
@@ -23,8 +25,11 @@ def _ensure_hash_seed(argv: list[str]) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="balsel", description="Candidate regions under long-term "
-                                     "balancing selection from assemblies aligned to a reference.")
+    parser = argparse.ArgumentParser(
+        prog="balsel",
+        description="Candidate regions under long-term "
+        "balancing selection from assemblies aligned to a reference.",
+    )
     parser.add_argument("--version", action="version", version=f"balsel {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -49,6 +54,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "steps":
         from .pipeline import STEPS
+
         for i, step in enumerate(STEPS, 1):
             print(f"{i:2d}. {step.name:20s} {step.description}")
         return 0
@@ -61,17 +67,20 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "check-config":
         import yaml
+
         print(yaml.safe_dump(cfg, sort_keys=False))
         return 0
 
     _ensure_hash_seed(argv)
     import logging
+
     from .paths import Paths
     from .pipeline import run_pipeline
 
     paths = Paths.from_config(cfg)
-    log_file = setup_logging(None if args.dry_run else paths.log_dir,
-                             logging.DEBUG if args.verbose else logging.INFO)
+    log_file = setup_logging(
+        None if args.dry_run else paths.log_dir, logging.DEBUG if args.verbose else logging.INFO
+    )
     log = get_logger()
     if log_file:
         log.info("Log file: %s", log_file)

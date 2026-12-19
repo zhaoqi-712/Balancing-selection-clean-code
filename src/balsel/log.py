@@ -1,4 +1,5 @@
 """Logging set-up: one logger ("balsel"), console plus a log file per run."""
+
 from __future__ import annotations
 
 import logging

@@ -9,6 +9,7 @@ in both files, so a file copied from one run to the other still compares equal.
 Usage:
     python scripts/compare_outputs.py OLD_DIR NEW_DIR [--old-path P] [--new-path P] [--out report.tsv]
 """
+
 import argparse
 import hashlib
 import os
@@ -21,8 +22,14 @@ PRESENCE_ONLY = (".html", ".bai", ".fai")
 def walk(root):
     files = {}
     for d, dirs, names in os.walk(root):
-        dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not x.startswith("interpro_rerun_")
-                   and not x.endswith(".augustus_split") and not x.startswith(".samtools_sort_")]
+        dirs[:] = [
+            x
+            for x in dirs
+            if x not in SKIP_DIRS
+            and not x.startswith("interpro_rerun_")
+            and not x.endswith(".augustus_split")
+            and not x.startswith(".samtools_sort_")
+        ]
         for n in names:
             full = os.path.join(d, n)
             files[os.path.relpath(full, root)] = full
@@ -32,7 +39,7 @@ def walk(root):
 def norm_bytes(path, base_paths):
     with open(path, "rb") as fh:
         data = fh.read()
-    for p in sorted(base_paths, key=len, reverse=True):   # longest first: no partial replacements
+    for p in sorted(base_paths, key=len, reverse=True):  # longest first: no partial replacements
         if p:
             data = data.replace(p.encode(), b"<BASE>")
     return data
@@ -43,6 +50,7 @@ def compare_file(rel, old, new, old_paths, new_paths):
         return "present"
     if rel.endswith(".xlsx"):
         import pandas as pd
+
         a, b = pd.read_excel(old), pd.read_excel(new)
         try:
             pd.testing.assert_frame_equal(a, b, check_dtype=False)
@@ -51,15 +59,20 @@ def compare_file(rel, old, new, old_paths, new_paths):
             return f"DIFFERENT table ({len(a)} vs {len(b)} rows)"
     if rel.endswith(".bam"):
         import pysam
+
         a = hashlib.md5(pysam.view(old).encode()).hexdigest()
         b = hashlib.md5(pysam.view(new).encode()).hexdigest()
         return "same" if a == b else "DIFFERENT records"
     paths = old_paths + new_paths
     a, b = norm_bytes(old, paths), norm_bytes(new, paths)
     if rel.endswith(".tsv") and "interpro_annotation" in rel:
+
         def drop_date(data):
-            return b"\n".join(b"\t".join(f for i, f in enumerate(line.split(b"\t")) if i != 10)
-                              for line in data.splitlines())
+            return b"\n".join(
+                b"\t".join(f for i, f in enumerate(line.split(b"\t")) if i != 10)
+                for line in data.splitlines()
+            )
+
         a, b = drop_date(a), drop_date(b)
         if a != b and sorted(a.splitlines()) == sorted(b.splitlines()):
             return "same (row order differs)"
@@ -70,8 +83,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("old_dir")
     ap.add_argument("new_dir")
-    ap.add_argument("--old-path", action="append", default=[],
-                    help="folder path the old run was written to (if it was copied since); repeatable")
+    ap.add_argument(
+        "--old-path",
+        action="append",
+        default=[],
+        help="folder path the old run was written to (if it was copied since); repeatable",
+    )
     ap.add_argument("--new-path", action="append", default=[])
     ap.add_argument("--out", help="write one line per file (TSV)")
     args = ap.parse_args()

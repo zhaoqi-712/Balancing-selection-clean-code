@@ -1,4 +1,5 @@
 """scripts/run_balsel.sh: the generic launcher for any machine or SLURM cluster."""
+
 import os
 import shutil
 import subprocess

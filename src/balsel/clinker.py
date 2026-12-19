@@ -4,6 +4,7 @@ Change from the thesis code: folders and GFF3 files are processed in sorted orde
 ``os.listdir`` order, which depends on the file system). The order of the GFF3 files decides the order of
 the comparisons in clinker's output.
 """
+
 from __future__ import annotations
 
 import os
@@ -33,7 +34,8 @@ def _valid_gff3_files(folder: str) -> list[str]:
 def run_clinker(sequence_path: str, output_path: str, identity: float, mode: str) -> list[str]:
     """Run clinker once per region folder with >= 2 non-empty GFF3 files.
 
-    mode "plot": HTML plot ``<region>_plot.html``; mode "data": comparison table ``<region>_data.txt``."""
+    mode "plot": HTML plot ``<region>_plot.html``; mode "data": comparison table ``<region>_data.txt``.
+    """
     tools.require("clinker")
     os.makedirs(output_path, exist_ok=True)
     outputs = []
