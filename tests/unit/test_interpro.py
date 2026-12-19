@@ -248,3 +248,40 @@ def test_anchor_failures_are_recorded():
     assert interpro.idiomorph_genes("g3.t1-g4.t1", "g3", "g4", df_ref, df_diver, cfg) is False
     assert cfg["anchor_failures"] == [{"genomic_region": "g3.t1-g4.t1", "failed_side": "downstream",
                                        "genes_tried_per_side": 5}]
+
+
+def test_gene_order_follows_augustus_numbers():
+    genes = ["g1000.t1.cds", "g998.t1.cds", "g1001.t1.cds", "g999.t1.cds"]
+    assert sorted(genes, key=interpro.gene_order_key) == ["g998.t1.cds", "g999.t1.cds", "g1000.t1.cds",
+                                                           "g1001.t1.cds"]
+
+
+def _anchor_table(query_genes, conserved):
+    """Clinker rows: each reference gene hits one gene per assembly; ``conserved`` genes with identity 1."""
+    rows = []
+    for acc, label in (("GCA_1.1", "ref_allele"), ("GCA_2.1", "diver_allele")):
+        for q in query_genes:
+            rows.append({"Query_gene": q, "Target_genome": acc, "Target_label": label, "Target_gene": f"{acc}_{q}",
+                         "Identity": 1.0 if q in conserved else 0.1})
+    df = pd.DataFrame(rows)
+    return df[df["Target_label"] == "ref_allele"], df[df["Target_label"] == "diver_allele"]
+
+
+def test_anchor_search_crosses_a_digit_boundary():
+    """Region g1000; upstream the next gene is g999 (text order would try g1001 first, a downstream gene)."""
+    genes = ["g997.t1.cds", "g998.t1.cds", "g999.t1.cds", "g1000.t1.cds", "g1001.t1.cds", "g1002.t1.cds"]
+    df_ref, df_div = _anchor_table(genes, {"g999.t1.cds", "g1001.t1.cds"})
+    up_ref, _, tries = interpro.search_anchor_gene("g1000", df_ref, df_div, "upstream", 0.6, 0.85, 0.4)
+    assert up_ref == {"GCA_1.1": "GCA_1.1_g999.t1.cds"} and tries == 1
+    down_ref, _, tries = interpro.search_anchor_gene("g1000", df_ref, df_div, "downstream", 0.6, 0.85, 0.4)
+    assert down_ref == {"GCA_1.1": "GCA_1.1_g1001.t1.cds"} and tries == 1
+
+
+def test_anchor_search_matches_the_whole_gene_name():
+    """Region gene g12 must not be found as g120 (substring); a missing gene gives no anchor."""
+    genes = ["g11.t1.cds", "g12.t1.cds", "g13.t1.cds", "g120.t1.cds", "g121.t1.cds"]
+    df_ref, df_div = _anchor_table(genes, {"g13.t1.cds", "g121.t1.cds"})
+    down_ref, _, _ = interpro.search_anchor_gene("g12", df_ref, df_div, "downstream", 0.6, 0.85, 0.4)
+    assert down_ref == {"GCA_1.1": "GCA_1.1_g13.t1.cds"}
+    assert interpro.search_anchor_gene("g5", df_ref, df_div, "downstream", 0.6, 0.85, 0.4) == (False, False, False)
+    assert interpro.count_similar_genes(df_ref, "g12.t1.cds", 0.0) == {"GCA_1.1": "GCA_1.1_g12.t1.cds"}

@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import glob
 import os
+import re
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import pandas as pd
@@ -77,8 +78,9 @@ def transform_clinker_tables(input_path: str, output_path: str) -> None:
 
 def count_similar_genes(df: pd.DataFrame, query_gene: str, threshold: float) -> dict:
     """{assembly: best matching gene} for assemblies whose best hit to ``query_gene`` has identity >=
-    ``threshold``. ``query_gene`` is matched as a substring/regex of the gene name (thesis code)."""
-    df_gene = df[df["Query_gene"].str.contains(query_gene, na=False)]
+    ``threshold``. ``query_gene`` must equal the gene name in the table (the thesis code matched it as a
+    substring / regular expression, so e.g. "g1.t1" also matched "g1xt1")."""
+    df_gene = df[df["Query_gene"] == query_gene]
     similar = {}
     for assembly in df_gene["Target_genome"].unique().tolist():
         df_target = df_gene[df_gene["Target_genome"] == assembly]
@@ -88,23 +90,45 @@ def count_similar_genes(df: pd.DataFrame, query_gene: str, threshold: float) -> 
     return similar
 
 
+_GENE_NUMBER = re.compile(r"^(\D*)(\d+)(.*)$")
+
+
+def gene_order_key(gene: str) -> tuple:
+    """Sort key that follows the AUGUSTUS gene numbers: g998.t1 < g999.t1 < g1000.t1. AUGUSTUS numbers
+    the genes of a sequence in reference order, so this is the order along the reference. Names without
+    a number sort after the numbered ones, as text."""
+    match = _GENE_NUMBER.match(gene)
+    if not match:
+        return (1, gene, 0, "")
+    prefix, number, rest = match.groups()
+    return (0, prefix, int(number), rest)
+
+
+def gene_base(gene: str) -> str:
+    """Gene name without transcript / CDS suffixes: "g12.t1.cds" -> "g12"."""
+    return gene.split(".")[0]
+
+
 def search_anchor_gene(query_gene: str, df_ref: pd.DataFrame, df_diver: pd.DataFrame, orientation: str,
                        ratio_threshold: float, high_threshold: float, basic_threshold: float, max_tries: int = 4,
                        include_query: bool = False):
     """Walk outwards from the region's first (upstream) or last (downstream) gene and return, for the
     first gene conserved in both groups, the matching gene per assembly (identity >= ``basic_threshold``)
-    and the number of genes tried. Gene names are sorted as text (thesis code).
+    and the number of genes tried. Genes are ordered by their AUGUSTUS number (``gene_order_key``).
 
     ``include_query``: the region's own gene is tried first. Used for insertion sites between genes, where
     the region is named after the two neighbouring (flank) genes, so that they can be the anchors and only
     the inserted genes lie between them."""
     local_genes = df_ref["Query_gene"].unique().tolist()
-    genes_sorted = sorted(local_genes, reverse=(orientation == "upstream"))
-    i = 0
-    for i in range(len(genes_sorted)):
-        if query_gene in genes_sorted[i]:
-            break
-    candidates = genes_sorted[i:] if include_query else genes_sorted[i + 1:]
+    genes_sorted = sorted(local_genes, key=gene_order_key, reverse=(orientation == "upstream"))
+    # The region's own gene, matched by its full base name (the thesis code took the first gene that
+    # contained the name as a substring, so "g12" also matched "g120.t1", and sorted the genes as text,
+    # so g1000 came before g998).
+    start = next((i for i, gene in enumerate(genes_sorted) if gene_base(gene) == gene_base(query_gene)), None)
+    if start is None:
+        log.warning("Gene %s is not in the clinker table of the reference region", query_gene)
+        return False, False, False
+    candidates = genes_sorted[start:] if include_query else genes_sorted[start + 1:]
 
     n_ref = len(df_ref["Target_genome"].unique())
     n_diver = len(df_diver["Target_genome"].unique())
