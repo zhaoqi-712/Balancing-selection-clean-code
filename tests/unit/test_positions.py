@@ -1,14 +1,15 @@
 """positions.py: flank windows (B1), alignments (B2) and the whole flank analysis, compared with the
-thesis code on synthetic BAM files."""
-import os
+thesis code on synthetic BAM files.
+"""
+
 import random
 
 import pysam
 import pytest
+from balsel_helpers import make_annotation, random_annotation
 
 from balsel import positions
 from balsel.config import default_config
-from balsel_helpers import make_annotation, random_annotation
 
 
 def ids(features):
@@ -16,6 +17,7 @@ def ids(features):
 
 
 # --- B1 -----------------------------------------------------------------------------------------------
+
 
 def test_upstream_window_excludes_candidate_gene():
     ann = make_annotation()
@@ -34,7 +36,9 @@ def test_fewer_upstream_genes():
 
 def window_by_genes(ann, i, j, up=5, down=5):
     g = ann["chr1"]
-    return positions.flank_window("chr1", g[i]["start"], g[j]["end"], ann, up, down, "mRNA", g[i]["id"], g[j]["id"])
+    return positions.flank_window(
+        "chr1", g[i]["start"], g[j]["end"], ann, up, down, "mRNA", g[i]["id"], g[j]["id"]
+    )
 
 
 def test_b24_region_at_first_gene_has_empty_upstream():
@@ -71,8 +75,9 @@ def test_gene_window_equals_coordinate_window_inside_sequence(seed):
         i = rng.randrange(1, 35)
         j = i + rng.randint(0, 3)
         g = ann["chr1"]
-        assert window_by_genes(ann, i, j) == positions.flank_window("chr1", g[i]["start"], g[j]["end"], ann, 5, 5,
-                                                                    "mRNA")
+        assert window_by_genes(ann, i, j) == positions.flank_window(
+            "chr1", g[i]["start"], g[j]["end"], ann, 5, 5, "mRNA"
+        )
 
 
 @pytest.mark.parametrize("seed", range(10))
@@ -85,8 +90,9 @@ def test_flank_window_matches_legacy(legacy, seed):
         i = rng.randrange(len(genes))
         j = min(len(genes) - 1, i + rng.randint(0, 3))
         start, end = genes[i]["start"], genes[j]["end"]
-        assert positions.flank_window("chr1", start, end, ann, 5, 5, "mRNA") == \
-            old.find_position_seq("chr1", start, end, ann, 5, 5, "mRNA")
+        assert positions.flank_window("chr1", start, end, ann, 5, 5, "mRNA") == old.find_position_seq(
+            "chr1", start, end, ann, 5, 5, "mRNA"
+        )
 
 
 # --- synthetic alignments ---------------------------------------------------------------------------------
@@ -177,13 +183,17 @@ def blocks(rng, span):
 def write_allele_bam(path, rng, accessions, ann, regions, ref_len):
     """Every assembly is one contig along the reference. For a "divergent" assembly the contig is
     broken around a region (two alignments of the same contig with an inserted idiomorph); some
-    assemblies also have an extra contig break elsewhere."""
+    assemblies also have an extra contig break elsewhere.
+    """
     header = {"HD": {"VN": "1.6", "SO": "coordinate"}, "SQ": [{"SN": "chr1", "LN": ref_len}]}
     reads = []
     for acc in accessions:
-        breaks = sorted((r["start"] - rng.randint(50, 500), r["end"] + rng.randint(50, 500))
-                        for r in regions if rng.random() < 0.45)
-        if rng.random() < 0.3:          # an extra break that splits the assembly into two contigs
+        breaks = sorted(
+            (r["start"] - rng.randint(50, 500), r["end"] + rng.randint(50, 500))
+            for r in regions
+            if rng.random() < 0.45
+        )
+        if rng.random() < 0.3:  # an extra break that splits the assembly into two contigs
             x = rng.randint(1000, ref_len - 1000)
             breaks.append((x, x + 1))
             breaks.sort()
@@ -196,10 +206,10 @@ def write_allele_bam(path, rng, accessions, ann, regions, ref_len):
         contig, qpos = 0, 0
         reverse = rng.random() < 0.5
         pieces = []
-        for k, (s0, s1) in enumerate(segments):
+        for s0, s1 in segments:
             cig, qlen = blocks(rng, s1 - s0)
             pieces.append((s0, cig, qlen, contig))
-            qpos += qlen + rng.randint(0, 3000)     # idiomorph / unaligned sequence
+            qpos += qlen + rng.randint(0, 3000)  # idiomorph / unaligned sequence
             if rng.random() < 0.15:
                 contig += 1
         total = qpos + 100
@@ -233,16 +243,18 @@ def synthetic_case(tmp_path, seed):
     pos = 500
     for i in range(60):
         length = rng.randint(300, 1500)
-        ann["chr1"].append({"seq_ID": "chr1", "start": pos, "end": pos + length, "id": f"g{i + 1}.t1",
-                            "rank": i + 1})
+        ann["chr1"].append(
+            {"seq_ID": "chr1", "start": pos, "end": pos + length, "id": f"g{i + 1}.t1", "rank": i + 1}
+        )
         pos += length + rng.randint(100, 800)
     ref_len = pos + 2000
     gene_data = [{"id": g["id"], "depth": rng.uniform(1, 11), "seq_ID": "chr1"} for g in ann["chr1"]]
     cand = {"chr1": []}
     for i in sorted(rng.sample(range(6, 52), 6)):
         g, h = ann["chr1"][i], ann["chr1"][i + rng.randint(0, 2)]
-        cand["chr1"].append({"seq_ID": "chr1", "region_name": f"{g['id']}-{h['id']}", "start": g["start"],
-                             "end": h["end"]})
+        cand["chr1"].append(
+            {"seq_ID": "chr1", "region_name": f"{g['id']}-{h['id']}", "start": g["start"], "end": h["end"]}
+        )
     bam = write_allele_bam(tmp_path / "a.bam", rng, accs, ann, cand["chr1"], ref_len)
     return accs, ann, gene_data, cand, bam
 
@@ -253,8 +265,9 @@ def test_candidate_analysis_matches_legacy(tmp_path, legacy, seed):
     accs, ann, gene_data, cand, bam = synthetic_case(tmp_path, seed)
     assembly_list = tmp_path / "acc.txt"
     assembly_list.write_text("\n".join(accs) + "\n")
-    expected = old.analyze_all_candidate_position(cand, ann, gene_data, bam, str(assembly_list), 5, 5, 11 * 0.2,
-                                                  11 * 0.3, "mRNA")
+    expected = old.analyze_all_candidate_position(
+        cand, ann, gene_data, bam, str(assembly_list), 5, 5, 11 * 0.2, 11 * 0.3, "mRNA"
+    )
     got = positions.analyze_candidates(cand, ann, gene_data, bam, accs, default_config(), 11)
     assert got == expected
 
@@ -277,8 +290,9 @@ def test_gene_id_windows_keep_legacy_result_inside_sequence(tmp_path, legacy, se
     accs, ann, gene_data, cand, bam = synthetic_case(tmp_path, seed)
     assembly_list = tmp_path / "acc.txt"
     assembly_list.write_text("\n".join(accs) + "\n")
-    expected = old.analyze_all_candidate_position(cand, ann, gene_data, bam, str(assembly_list), 5, 5, 11 * 0.2,
-                                                  11 * 0.3, "mRNA")
+    expected = old.analyze_all_candidate_position(
+        cand, ann, gene_data, bam, str(assembly_list), 5, 5, 11 * 0.2, 11 * 0.3, "mRNA"
+    )
     for c in cand["chr1"]:
         c["start_gene"], c["end_gene"] = c["region_name"].split("-")
     dropped = []
@@ -290,8 +304,18 @@ def test_gene_id_windows_keep_legacy_result_inside_sequence(tmp_path, legacy, se
 def test_region_at_sequence_start_is_recorded(tmp_path):
     accs, ann, gene_data, cand, bam = synthetic_case(tmp_path, 0)
     g = ann["chr1"]
-    cand = {"chr1": [{"seq_ID": "chr1", "region_name": "g1.t1-g2.t1", "start": g[0]["start"], "end": g[1]["end"],
-                      "start_gene": "g1.t1", "end_gene": "g2.t1"}]}
+    cand = {
+        "chr1": [
+            {
+                "seq_ID": "chr1",
+                "region_name": "g1.t1-g2.t1",
+                "start": g[0]["start"],
+                "end": g[1]["end"],
+                "start_gene": "g1.t1",
+                "end_gene": "g2.t1",
+            }
+        ]
+    }
     dropped = []
     assert positions.analyze_candidates(cand, ann, gene_data, bam, accs, default_config(), 11, dropped) == []
     assert dropped[0]["reason"] == "at sequence end" and dropped[0]["detail"] == "no upstream flank genes"
@@ -300,12 +324,17 @@ def test_region_at_sequence_start_is_recorded(tmp_path):
 def test_flank_depth_mean_uses_actual_flank_count():
     """P3-Q3: the mean flank depth is taken over the flank genes that exist (fewer near a sequence end)."""
     depth = {f"g{i}": {"depth": d} for i, d in enumerate([3, 3, 3, 1, 1, 1, 1, 1])}
-    pos = lambda *ids: [{"id": f"g{i}"} for i in ids]
+
+    def pos(*ids):
+        return [{"id": f"g{i}"} for i in ids]
+
     # 3 upstream genes of depth 3: mean 3.0 >= 2.2 (the thesis code computed 9 / 5 = 1.8)
-    assert positions.flank_depth_ok({"upstream_position": pos(0, 1, 2), "downstream_position": pos(3, 4, 5, 6, 7)},
-                                    depth, 2.2)
-    assert not positions.flank_depth_ok({"upstream_position": pos(3, 4), "downstream_position": pos(5, 6, 7)},
-                                        depth, 2.2)
+    assert positions.flank_depth_ok(
+        {"upstream_position": pos(0, 1, 2), "downstream_position": pos(3, 4, 5, 6, 7)}, depth, 2.2
+    )
+    assert not positions.flank_depth_ok(
+        {"upstream_position": pos(3, 4), "downstream_position": pos(5, 6, 7)}, depth, 2.2
+    )
     # an empty side never passes, and does not raise
     assert not positions.flank_depth_ok({"upstream_position": [], "downstream_position": pos(3)}, depth, 1.5)
     assert positions.flank_depth_ok({"upstream_position": [], "downstream_position": pos(0)}, depth, 2.2)

@@ -1,10 +1,11 @@
 """depth.py and merge.py: same results as the thesis code on random inputs."""
+
 import random
 
 import pytest
+from balsel_helpers import random_annotation
 
 from balsel import depth, gff, merge
-from balsel_helpers import random_annotation
 
 
 def write_depth(path, rng, seqs=("chr1", "chr2"), length=3000, n=11):
@@ -59,9 +60,24 @@ def write_depth_table(path, ann, rng, n=11):
     with open(path, "w") as fh:
         for seq, genes in ann.items():
             for g in genes:
-                fh.write("\t".join([seq, "AUGUSTUS", "transcript", str(g["start"]), str(g["end"]), "0.9", "+", ".",
-                                    g["id"], str(rng.choice([0, rng.uniform(0, n)])),
-                                    str(rng.choice([0, 50, 150, 400]))]) + "\n")
+                fh.write(
+                    "\t".join(
+                        [
+                            seq,
+                            "AUGUSTUS",
+                            "transcript",
+                            str(g["start"]),
+                            str(g["end"]),
+                            "0.9",
+                            "+",
+                            ".",
+                            g["id"],
+                            str(rng.choice([0, rng.uniform(0, n)])),
+                            str(rng.choice([0, 50, 150, 400])),
+                        ]
+                    )
+                    + "\n"
+                )
 
 
 @pytest.mark.parametrize("seed", range(5))

@@ -48,6 +48,13 @@ pipeline's output compared with the version before; each of them was approved be
 - The run stops with a clear message when `annotation.type_ref` or `annotation.type_augustus` matches no
   GFF feature, or when no RefSeq feature has the `annotation.id_label_ref` attribute.
 
+### Changed
+- Code clean-up after the code review (no change in results): ruff configuration and formatting (line
+  length 110), checked in CI; every function has a docstring that describes each input (checked by
+  `tests/unit/test_docstrings.py`); shared flank checks of the depth and insertion analyses
+  (`positions.FlankSettings`, `positions.window_problem`); anchor failures are returned instead of
+  written into the settings; faster mean depth per gene with the same output.
+
 ### Removed
 - `annotation.id_label_augustus`: it had no effect (the AUGUSTUS attribute column is used as the ID). A
   config that still sets it is rejected.
@@ -71,6 +78,13 @@ pipeline's output compared with the version before; each of them was approved be
   *A. fumigatus*.
 - The GFF reader warns about missing IDs only for the feature type that is used.
 - `scripts/compare_outputs.py` ignores the row order of InterProScan tables and run folder paths.
+- **changes results** InterPro anchor genes: `search_anchor_gene` ordered the reference genes as text, so
+  g1000 came before g998, and found the region's gene by substring, so "g12" also matched "g120.t1".
+  `count_similar_genes` matched gene names as regular expressions. Genes are now ordered by their
+  AUGUSTUS number and matched by their whole name. Results change only for regions whose InterPro window
+  crosses a digit boundary (g99/g100, g999/g1000, ...) or whose gene names share a prefix.
+- `sequences.extracted_assemblies` removed ".fa" with `str.strip` (which strips characters); now
+  `removesuffix`. Assembly and GFF3 files are looked up by their exact accession field.
 
 ## [0.3.0] - phase 3 refactor
 

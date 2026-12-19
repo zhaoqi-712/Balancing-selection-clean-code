@@ -30,3 +30,28 @@ balsel = ["default_config.yml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+# the thesis scripts are kept unchanged, for comparison
+extend-exclude = ["legacy"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "D"]
+ignore = [
+    "D105",  # magic methods
+    "D107",  # __init__: documented in the class docstring
+    "D203", "D213",  # pick D211 and D212 of the conflicting pairs
+    "D205",  # a summary may run over two lines
+    "E501",  # line length: left to the formatter (strings and comments may run a bit longer)
+    "SIM108",  # ternary operator: not always clearer
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+# test functions are described by their names; helpers in the test folders still need docstrings
+"tests/**/test_*.py" = ["D103"]
+"tests/**" = ["D100", "D104"]

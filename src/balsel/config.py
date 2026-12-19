@@ -1,4 +1,5 @@
 """Load and check the YAML run configuration."""
+
 from __future__ import annotations
 
 import copy
@@ -20,6 +21,16 @@ class ConfigError(ValueError):
 
 
 def _deep_update(base: dict, new: dict, prefix: str = "") -> dict:
+    """Copy the settings of ``new`` into ``base``, section by section; unknown settings are an error.
+
+    Args:
+        base: settings to update (changed in place), e.g. the defaults.
+        new: settings to apply, e.g. the user's YAML file.
+        prefix: name of the enclosing section with a trailing dot, for error messages ("" at the top).
+
+    Returns:
+        ``base``.
+    """
     for key, value in new.items():
         if key not in base:
             raise ConfigError(f"unknown setting '{prefix}{key}'")
@@ -33,12 +44,31 @@ def _deep_update(base: dict, new: dict, prefix: str = "") -> dict:
 
 
 def default_config() -> dict:
+    """Read the default settings (``default_config.yml`` in the package).
+
+    Returns:
+        The settings as nested dicts.
+    """
     text = resources.files("balsel").joinpath("default_config.yml").read_text(encoding="utf-8")
     return yaml.safe_load(text)
 
 
 def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
-    """Return the default settings updated with the YAML file at ``path`` and ``overrides``."""
+    """Load the run settings: the defaults, updated with the YAML file and ``overrides``, checked and completed.
+
+    Relative paths become absolute, an empty ``extra_args`` becomes [], and the assembly list path is filled
+    in when it is not set.
+
+    Args:
+        path: YAML file with the user's settings; None uses the defaults only.
+        overrides: extra settings applied after the file (same nesting as the YAML), e.g. from tests.
+
+    Returns:
+        The complete settings.
+
+    Raises:
+        ConfigError: a setting is missing, unknown or invalid, or a given file or folder does not exist.
+    """
     cfg = default_config()
     if path:
         with open(path, encoding="utf-8") as fh:
@@ -47,6 +77,9 @@ def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
     if overrides:
         _deep_update(cfg, overrides)
     validate(cfg)
+    for section in ("augustus", "interpro"):
+        if cfg[section]["extra_args"] is None:  # "extra_args:" with no value means no extra options
+            cfg[section]["extra_args"] = []
     # relative paths are relative to the working directory
     cfg["base_path"] = os.path.abspath(cfg["base_path"])
     if cfg["reference_source"] == "local" and not cfg["reference_genome"]:
@@ -56,8 +89,9 @@ def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
         if not os.path.isdir(cfg["assembly_folder"]):
             raise ConfigError(f"assembly_folder: folder not found: {cfg['assembly_folder']}")
         # the list of IDs (LOC_000001.1, ...) is written there when a run starts
-        cfg["assembly_list"] = os.path.join(cfg["base_path"], cfg["species"], "genome_accessions",
-                                            LOCAL_ASSEMBLY_LIST)
+        cfg["assembly_list"] = os.path.join(
+            cfg["base_path"], cfg["species"], "genome_accessions", LOCAL_ASSEMBLY_LIST
+        )
     elif not cfg["assembly_list"]:
         cfg["assembly_list"] = os.path.join(cfg["base_path"], "genome_accessions", f"{cfg['species']}.txt")
     cfg["assembly_list"] = os.path.abspath(cfg["assembly_list"])
@@ -70,6 +104,14 @@ def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
 
 
 def validate(cfg: dict) -> None:
+    """Check the settings; does not change them.
+
+    Args:
+        cfg: the merged settings (defaults plus the user's file).
+
+    Raises:
+        ConfigError: with a message that names the wrong setting.
+    """
     missing = [k for k in REQUIRED if not cfg.get(k)]
     if missing:
         raise ConfigError(f"missing required setting(s): {', '.join(missing)}")
@@ -78,22 +120,29 @@ def validate(cfg: dict) -> None:
             raise ConfigError(f"{key} must be 'ncbi' (download by accession) or 'local' (files on disk)")
     if cfg["reference_source"] == "ncbi":
         if not cfg["reference_genome"]:
-            raise ConfigError("reference_source: ncbi needs reference_genome, a RefSeq accession such as "
-                              "GCF_000002655.1")
+            raise ConfigError(
+                "reference_source: ncbi needs reference_genome, a RefSeq accession such as GCF_000002655.1"
+            )
         if cfg["reference_fasta"] or cfg["reference_gff"]:
             raise ConfigError("reference_fasta / reference_gff are local files: set reference_source: local")
     elif not (cfg["reference_fasta"] and cfg["reference_gff"]):
-        raise ConfigError("reference_source: local needs reference_fasta and reference_gff (paths to the "
-                          "genome FASTA and its GFF3 annotation)")
+        raise ConfigError(
+            "reference_source: local needs reference_fasta and reference_gff (paths to the "
+            "genome FASTA and its GFF3 annotation)"
+        )
     if cfg["assembly_source"] == "ncbi":
         if cfg["assembly_folder"]:
             raise ConfigError("assembly_folder is a local folder: set assembly_source: local")
     else:
         if not cfg["assembly_folder"]:
-            raise ConfigError("assembly_source: local needs assembly_folder, a folder of assembly FASTA files")
+            raise ConfigError(
+                "assembly_source: local needs assembly_folder, a folder of assembly FASTA files"
+            )
         if cfg["assembly_list"]:
-            raise ConfigError("with assembly_source: local the assemblies are the files in assembly_folder; "
-                              "remove assembly_list")
+            raise ConfigError(
+                "with assembly_source: local the assemblies are the files in assembly_folder; "
+                "remove assembly_list"
+            )
     d = cfg["depth"]
     if not 0 <= d["lower_fraction"] <= d["upper_fraction"] <= 1:
         raise ConfigError("depth: need 0 <= lower_fraction <= upper_fraction <= 1")
@@ -126,17 +175,23 @@ def validate(cfg: dict) -> None:
         raise ConfigError("insertions.max_reference_gene_tries must be >= 1")
     if int(ins["breakpoint_window"]) < 0:
         raise ConfigError("insertions.breakpoint_window must be >= 0")
-    for key in ("augustus.extra_args", "interpro.extra_args"):
-        section, name = key.split(".")
-        value = cfg[section][name]
-        if value is None:
-            cfg[section][name] = []
-        elif not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-            raise ConfigError(f"{key} must be a list of strings, e.g. [--genemodel=complete]")
+    for section in ("augustus", "interpro"):
+        value = cfg[section]["extra_args"]
+        if value is not None and (not isinstance(value, list) or not all(isinstance(v, str) for v in value)):
+            raise ConfigError(f"{section}.extra_args must be a list of strings, e.g. [--genemodel=complete]")
 
 
 def config_hash(cfg: dict) -> str:
-    """Stable hash of the settings, used to tell whether a finished step is still valid."""
+    """Stable hash of the settings, used to tell whether a finished step is still valid.
+
+    Settings that do not change results (numbers of workers and threads) are left out.
+
+    Args:
+        cfg: the run settings.
+
+    Returns:
+        The first 16 hex digits of a SHA-256 of the settings.
+    """
     data = copy.deepcopy(cfg)
     # settings that do not change results
     data.get("interpro", {}).pop("workers", None)
@@ -148,6 +203,12 @@ def config_hash(cfg: dict) -> str:
 
 
 def dump_config(cfg: dict, path: str) -> None:
+    """Write the settings to a YAML file (the record of the settings a run used).
+
+    Args:
+        cfg: the run settings.
+        path: output file; its folder is created.
+    """
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
         yaml.safe_dump(cfg, fh, sort_keys=False)

@@ -1,5 +1,7 @@
 """All file locations of a run. The layout is the same as in the thesis code, so outputs can be
-compared file by file with the phase 2 baseline."""
+compared file by file with the phase 2 baseline.
+"""
+
 from __future__ import annotations
 
 import os
@@ -8,6 +10,12 @@ from dataclasses import dataclass, replace
 
 @dataclass(frozen=True)
 class Paths:
+    """All file and folder locations of one run, below ``<base_path>/<species>/``.
+
+    The layout is the same as in the thesis code, so outputs can be compared file by file with the phase 2
+    baseline. Build it with ``Paths.from_config``.
+    """
+
     main: str
     assembly_dir: str
     ref_dir: str
@@ -50,16 +58,41 @@ class Paths:
     insertion_breakpoints: str
     insertion_sites: str
 
-    def insertion(self) -> "Paths":
-        """The same run with the outputs of the insertion analysis (``insertions.enabled``) under
-        ``<main>/insertions/``: shared inputs (assemblies, reference, BAM, depth) stay where they are,
-        everything from the candidate regions on (summary, results, sequences, clinker, InterPro, the random
-        state) gets its own folder, so the depth results are never overwritten."""
+    def insertion(self) -> Paths:
+        """The same run with the outputs of the insertion analysis (``insertions.enabled``) under ``<main>/insertions/``.
+
+        Shared inputs (assemblies, reference, BAM, depth) stay where they are; everything from the candidate regions
+        on (summary, results, sequences, clinker, InterPro, the random state) gets its own folder, so the depth
+        results are never overwritten.
+
+        Returns:
+            A new ``Paths``.
+        """
         sub = os.path.join(self.main, "insertions")
-        shared = {"main", "assembly_dir", "ref_dir", "ref_assembly", "ref_fai", "gff_refseq", "gff_refseq_filtered",
-                  "gff_augustus", "gff3_augustus", "gff_augustus_filtered", "id_dict", "bam_dir", "bam",
-                  "depth_dir", "depth_tmp", "base_depth", "gene_depth", "region_depth", "log_dir",
-                  "insertion_dir", "insertion_breakpoints", "insertion_sites"}
+        shared = {
+            "main",
+            "assembly_dir",
+            "ref_dir",
+            "ref_assembly",
+            "ref_fai",
+            "gff_refseq",
+            "gff_refseq_filtered",
+            "gff_augustus",
+            "gff3_augustus",
+            "gff_augustus_filtered",
+            "id_dict",
+            "bam_dir",
+            "bam",
+            "depth_dir",
+            "depth_tmp",
+            "base_depth",
+            "gene_depth",
+            "region_depth",
+            "log_dir",
+            "insertion_dir",
+            "insertion_breakpoints",
+            "insertion_sites",
+        }
         moved = {}
         for name, value in self.__dict__.items():
             if name in shared:
@@ -69,7 +102,16 @@ class Paths:
         return replace(self, **moved)
 
     @classmethod
-    def from_config(cls, cfg: dict) -> "Paths":
+    def from_config(cls, cfg: dict) -> Paths:
+        """Paths of a run from its settings.
+
+        Args:
+            cfg: the run settings from ``config.load_config`` (uses species, base_path, reference_genome and the
+                annotation types).
+
+        Returns:
+            The ``Paths`` of the run.
+        """
         species = cfg["species"]
         ref = cfg["reference_genome"]
         ann = cfg["annotation"]

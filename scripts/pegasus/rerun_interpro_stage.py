@@ -8,6 +8,7 @@ Usage:
     python rerun_interpro_stage.py --main_path /scratch/.../test/aspergillus_fumigatus \
         --species aspergillus_fumigatus --out_dir /scratch/.../test/aspergillus_fumigatus/interpro_rerun_X
 """
+
 import argparse
 import os
 import sys
@@ -24,6 +25,7 @@ RATIO_THRESHOLD = 0.6
 
 
 def main():
+    """Re-run the legacy InterPro stage on the run given on the command line, into a new folder."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--main_path", required=True, help="<base_path>/<species> of the finished run")
     parser.add_argument("--species", required=True)
@@ -47,9 +49,18 @@ def main():
     final_output = f"{args.out_dir}/interpro_annotation.xlsx"
     os.makedirs(transformed_data_path, exist_ok=True)
 
-    analysis_interpro(clinker_data_path, transformed_data_path, sequence_interpro, protein_path,
-                      HIGH_THRESHOLD, BASIC_THRESHOLD, RATIO_THRESHOLD, annotation_path,
-                      summary_out_file, final_output)
+    analysis_interpro(
+        clinker_data_path,
+        transformed_data_path,
+        sequence_interpro,
+        protein_path,
+        HIGH_THRESHOLD,
+        BASIC_THRESHOLD,
+        RATIO_THRESHOLD,
+        annotation_path,
+        summary_out_file,
+        final_output,
+    )
 
 
 if __name__ == "__main__":
