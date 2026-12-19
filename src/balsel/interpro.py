@@ -129,13 +129,13 @@ def search_anchor_gene(query_gene: str, df_ref: pd.DataFrame, df_diver: pd.DataF
     start = next((i for i, gene in enumerate(genes_sorted) if gene_base(gene) == gene_base(query_gene)), None)
     if start is None:
         log.warning("Gene %s is not in the clinker table of the reference region", query_gene)
-        return False, False, False
+        return None
     candidates = genes_sorted[start:] if include_query else genes_sorted[start + 1:]
 
     n_ref = len(df_ref["Target_genome"].unique())
     n_diver = len(df_diver["Target_genome"].unique())
     if n_ref * n_diver == 0:
-        return False, False, False
+        return None
 
     tries = 0
     for gene in candidates:
@@ -147,7 +147,7 @@ def search_anchor_gene(query_gene: str, df_ref: pd.DataFrame, df_diver: pd.DataF
         if ref_ratio >= ratio_threshold and diver_ratio >= ratio_threshold:
             return (count_similar_genes(df_ref, gene, basic_threshold),
                     count_similar_genes(df_diver, gene, basic_threshold), tries)
-    return False, False, False
+    return None
 
 
 def genes_between(df: pd.DataFrame, assembly: str, up_gene: str, down_gene: str) -> list[str]:
@@ -165,28 +165,29 @@ def genes_between(df: pd.DataFrame, assembly: str, up_gene: str, down_gene: str)
     return ["no_gene"]
 
 
+class AnchorNotFound(Exception):
+    """No conserved anchor gene on one or both sides of a region; ``record`` is the row for the table of
+    regions without anchor (genomic_region, failed_side, genes_tried_per_side)."""
+
+    def __init__(self, record: dict):
+        super().__init__(f"{record['genomic_region']}: no conserved anchor gene {record['failed_side']}")
+        self.record = record
+
+
 def idiomorph_genes(region: str, upstream_gene: str, downstream_gene: str, df_ref: pd.DataFrame,
-                    df_diver: pd.DataFrame, cfg: dict):
-    # regions listed in "anchor_at_region_genes" (insertion sites between genes, set by the pipeline) may
-    # use their own named genes as anchors
-    inclusive = region in cfg.get("anchor_at_region_genes", ())
-    up_ref, up_diver, up_rank = search_anchor_gene(upstream_gene, df_ref, df_diver, "upstream",
-                                                   cfg["ratio_threshold"], cfg["high_threshold"],
-                                                   cfg["basic_threshold"], cfg["max_reference_gene_tries"],
-                                                   inclusive)
-    down_ref, down_diver, down_rank = search_anchor_gene(downstream_gene, df_ref, df_diver, "downstream",
-                                                         cfg["ratio_threshold"], cfg["high_threshold"],
-                                                         cfg["basic_threshold"], cfg["max_reference_gene_tries"],
-                                                         inclusive)
-    if not all([up_ref, up_diver, down_ref, down_diver]):
-        failed = [side for side, ok in (("upstream", up_ref and up_diver), ("downstream", down_ref and down_diver))
-                  if not ok]
-        log.warning("%s: no conserved anchor gene %s (up to %d genes tried per side)", region,
-                    " and ".join(failed), cfg["max_reference_gene_tries"])
-        if "anchor_failures" in cfg:
-            cfg["anchor_failures"].append({"genomic_region": region, "failed_side": " and ".join(failed),
-                                           "genes_tried_per_side": cfg["max_reference_gene_tries"]})
-        return False
+                    df_diver: pd.DataFrame, settings: dict, anchor_at_region_genes: bool = False) -> list[dict]:
+    max_tries = int(settings["max_reference_gene_tries"])
+    hits = {}
+    for side, gene in (("upstream", upstream_gene), ("downstream", downstream_gene)):
+        hit = search_anchor_gene(gene, df_ref, df_diver, side, settings["ratio_threshold"],
+                                 settings["high_threshold"], settings["basic_threshold"], max_tries,
+                                 include_query=anchor_at_region_genes)
+        hits[side] = hit if hit is not None and hit[0] and hit[1] else None
+    failed = " and ".join(side for side, hit in hits.items() if hit is None)
+    if failed:
+        log.warning("%s: no conserved anchor gene %s (up to %d genes tried per side)", region, failed, max_tries)
+        raise AnchorNotFound({"genomic_region": region, "failed_side": failed, "genes_tried_per_side": max_tries})
+    (up_ref, up_diver, up_rank), (down_ref, down_diver, down_rank) = hits["upstream"], hits["downstream"]
     info = []
     for label, ups, downs, df in (("ref_allele", up_ref, down_ref, df_ref),
                                   ("diver_allele", up_diver, down_diver, df_diver)):
@@ -272,7 +273,8 @@ def write_proteins(annotation_dir: str, gene_info: dict, output_file: str) -> bo
     return True
 
 
-def region_proteins(table_csv: str, annotation_dir: str, protein_fasta: str, cfg: dict):
+def region_proteins(table_csv: str, annotation_dir: str, protein_fasta: str, settings: dict,
+                    anchor_at_region_genes: bool = False) -> list[dict]:
     df = pd.read_csv(table_csv)
     region = df.loc[0, "Genomic_region"]
     upstream_gene = df.loc[0, "Upstream_gene"].split(".")[0]
@@ -281,9 +283,8 @@ def region_proteins(table_csv: str, annotation_dir: str, protein_fasta: str, cfg
                      (df["Target_label"].isin(["ref_allele", "diver_allele"]))]
     df_ref = df_ref_data[df_ref_data["Target_label"] == "ref_allele"]
     df_diver = df_ref_data[df_ref_data["Target_label"] == "diver_allele"]
-    info = idiomorph_genes(region, upstream_gene, downstream_gene, df_ref, df_diver, cfg)
-    if info is False:
-        return False
+    info = idiomorph_genes(region, upstream_gene, downstream_gene, df_ref, df_diver, settings,
+                           anchor_at_region_genes)
     if os.path.exists(protein_fasta):
         os.remove(protein_fasta)
     for gene_info in info:
@@ -292,21 +293,25 @@ def region_proteins(table_csv: str, annotation_dir: str, protein_fasta: str, cfg
     return info
 
 
-def all_region_proteins(transformed_path: str, sequence_path: str, protein_path: str, cfg: dict) -> dict:
+def all_region_proteins(transformed_path: str, sequence_path: str, protein_path: str, settings: dict,
+                        anchor_at_region_genes: set[str] | frozenset[str] = frozenset()) -> tuple[dict, list[dict]]:
     os.makedirs(protein_path, exist_ok=True)
-    candidate_info = []
+    candidate_info, failures = [], []
     for name in sorted(os.listdir(transformed_path)):
         region = name.split("_")[0]
-        info = region_proteins(f"{transformed_path}/{region}_data_transformed.csv", f"{sequence_path}/{region}",
-                               f"{protein_path}/{region}_protein.fasta", cfg)
-        if info is False:
-            log.warning("%s did not find reference gene in clinker data, skipping.", region)
+        try:
+            info = region_proteins(f"{transformed_path}/{region}_data_transformed.csv", f"{sequence_path}/{region}",
+                                   f"{protein_path}/{region}_protein.fasta", settings,
+                                   region in anchor_at_region_genes)
+        except AnchorNotFound as err:
+            log.warning("%s: no anchor genes in the clinker data, skipped", region)
+            failures.append(err.record)
             continue
         candidate_info.extend(info)
     result: dict = {}
     for info in candidate_info:
         result.setdefault(info["genomic_region"], {})[info["assembly_ID"]] = info
-    return result
+    return result, failures
 
 
 # --- InterProScan ---------------------------------------------------------------------------------------

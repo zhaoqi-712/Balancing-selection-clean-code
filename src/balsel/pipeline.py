@@ -210,7 +210,7 @@ def step_clinker_data(ctx: Context) -> None:
 def step_interpro(ctx: Context) -> None:
     p, ip = ctx.paths, ctx.cfg["interpro"]
     interpro.transform_clinker_tables(p.clinker_data, p.clinker_transformed)
-    candidate_dict = interpro.all_region_proteins(p.clinker_transformed, p.seq_interpro, p.protein_dir, ip)
+    candidate_dict, _ = interpro.all_region_proteins(p.clinker_transformed, p.seq_interpro, p.protein_dir, ip)
     interpro.run_interproscan_all(p.protein_dir, p.interpro_annotation_dir, ip["applications"], int(ip["workers"]),
                                   ip["extra_args"])
     interpro.annotation_table(candidate_dict, p.interpro_annotation_dir,
@@ -268,12 +268,12 @@ def step_insertion_interpro(ctx: Context) -> None:
     neighbouring genes, so only the inserted genes are annotated (the reference group has none)."""
     view = ctx.insertion_view()
     p, ip = view.paths, ctx.cfg["interpro"]
-    ip_regions = {**ip, "anchor_at_region_genes": set(insertions.regions_between_genes(view.summary())),
-                  "max_reference_gene_tries": int(ctx.cfg["insertions"]["max_reference_gene_tries"]),
-                  "anchor_failures": []}
+    settings = {**ip, "max_reference_gene_tries": int(ctx.cfg["insertions"]["max_reference_gene_tries"])}
     interpro.transform_clinker_tables(p.clinker_data, p.clinker_transformed)
-    candidate_dict = interpro.all_region_proteins(p.clinker_transformed, p.seq_interpro, p.protein_dir, ip_regions)
-    pd.DataFrame(ip_regions["anchor_failures"],
+    candidate_dict, failures = interpro.all_region_proteins(
+        p.clinker_transformed, p.seq_interpro, p.protein_dir, settings,
+        anchor_at_region_genes=set(insertions.regions_between_genes(view.summary())))
+    pd.DataFrame(failures,
                  columns=["genomic_region", "failed_side", "genes_tried_per_side"]).to_csv(
         os.path.join(p.results, "regions_without_anchor.tsv"), sep="\t", index=False)
     interpro.run_interproscan_all(p.protein_dir, p.interpro_annotation_dir, ip["applications"], int(ip["workers"]),
