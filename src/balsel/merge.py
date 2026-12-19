@@ -4,12 +4,14 @@ Ported from legacy ``merge_region.py``.
 """
 from __future__ import annotations
 
+from .gff import GFF_COLUMNS
 from .log import get_logger
 
 log = get_logger("merge")
 
-DEPTH_COLUMNS = ["seq_ID", "source", "type", "start", "end", "score", "strand", "phase", "id", "depth",
-                 "included_bases"]
+# output of depth.average_depth: the GFF columns (the AUGUSTUS attribute column is the gene ID), the mean
+# depth and the number of positions with a depth value
+DEPTH_COLUMNS = [*GFF_COLUMNS[:8], "id", "depth", "included_bases"]
 
 
 def read_depth_table(path: str) -> list[dict]:

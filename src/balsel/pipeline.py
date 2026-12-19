@@ -79,6 +79,9 @@ class Context:
             self._cache["insertion_view"] = view
         return self._cache["insertion_view"]
 
+    def set_summary(self, summary: list[dict]) -> None:
+        self._cache["summary"] = summary
+
     def summary(self):
         if "summary" not in self._cache:
             self._cache["summary"] = positions.load_json(self.paths.summary_json)
@@ -115,7 +118,7 @@ def step_download(ctx: Context) -> None:
 def step_align(ctx: Context) -> None:
     a = ctx.cfg["alignment"]
     download.align_assemblies(ctx.cfg["assembly_list"], ctx.paths.ref_assembly, ctx.paths.assembly_dir, ctx.paths.bam,
-                              a["minimap2_preset"], a["minimap2_threads"])
+                              preset=a["minimap2_preset"], threads=a["minimap2_threads"])
 
 
 def step_annotate_reference(ctx: Context) -> None:
@@ -135,8 +138,9 @@ def step_depth(ctx: Context) -> None:
     p, d = ctx.paths, ctx.cfg["depth"]
     log.info("Assemblies N = %d; intermediate depth window %.2f-%.2f", ctx.genome_num, ctx.lower_limit,
              ctx.upper_limit)
-    depth.calculate_depth_all(p.gene_depth, p.region_depth, p.bam, p.depth_tmp, p.gff_augustus_filtered,
-                              ctx.lower_limit, ctx.upper_limit, int(d["merge_distance"]), int(d["min_region_length"]))
+    depth.calculate_depth_all(p.gene_depth, p.region_depth, p.bam, p.base_depth, p.gff_augustus_filtered,
+                              lower=ctx.lower_limit, upper=ctx.upper_limit, distance=int(d["merge_distance"]),
+                              min_length=int(d["min_region_length"]))
 
 
 def step_regions(ctx: Context) -> None:
@@ -148,11 +152,11 @@ def step_regions(ctx: Context) -> None:
     gene_depth = merge.read_depth_table(p.gene_depth)
     dropped: list[dict] = []
     summary = positions.analyze_candidates(merged, augustus_sorted, gene_depth, p.bam, ctx.assemblies, ctx.cfg,
-                                           ctx.genome_num, dropped)
+                                           genome_num=ctx.genome_num, dropped_log=dropped)
     positions.save_json(summary, p.summary_json)
     os.makedirs(p.results, exist_ok=True)
     tables.write_dropped_regions(dropped, p.dropped_regions_tsv)
-    ctx._cache["summary"] = positions.load_json(p.summary_json)   # same objects as later steps see
+    ctx.set_summary(positions.load_json(p.summary_json))   # the same objects that later steps read
 
 
 def step_tables(ctx: Context) -> None:
@@ -177,12 +181,13 @@ def step_sequences(ctx: Context) -> None:
     p, e = ctx.paths, ctx.cfg["extraction"]
     # All random draws happen here and in interpro_sequences, in that order (as in the thesis code).
     random.seed(ctx.cfg["seed"])
-    sequences.extract_visualization_sequences(ctx.summary(), ctx.cfg["reference_genome"], p.gff_refseq,
-                                              p.gff3_augustus, p.seq_visualization, e["extend"], p.ref_assembly,
-                                              p.assembly_dir, e["assemblies_visualization"],
-                                              ctx.cfg["augustus_species"], ctx.cfg["augustus"]["extra_args"],
-                                              ctx.cfg["annotation"]["type_ref"], ctx.cfg["annotation"]["id_label_ref"],
-                                              int(ctx.cfg["augustus"]["workers"]))
+    sequences.extract_visualization_sequences(
+        ctx.summary(), reference=ctx.cfg["reference_genome"], gff_refseq=p.gff_refseq, gff3_augustus=p.gff3_augustus,
+        output_path=p.seq_visualization, extend=e["extend"], ref_assembly=p.ref_assembly,
+        assembly_dir=p.assembly_dir, number=e["assemblies_visualization"],
+        augustus_species=ctx.cfg["augustus_species"], augustus_args=ctx.cfg["augustus"]["extra_args"],
+        type_ref=ctx.cfg["annotation"]["type_ref"], id_label_ref=ctx.cfg["annotation"]["id_label_ref"],
+        augustus_workers=int(ctx.cfg["augustus"]["workers"]))
     os.makedirs(p.state_dir, exist_ok=True)
     with open(_random_state_file(p), "wb") as fh:
         pickle.dump(random.getstate(), fh)
@@ -198,9 +203,10 @@ def step_interpro_sequences(ctx: Context) -> None:
     with open(_random_state_file(p), "rb") as fh:
         random.setstate(pickle.load(fh))   # continue the random stream of step "sequences"
     extra = e["assemblies_interpro"] - e["assemblies_visualization"]
-    sequences.extract_interpro_sequences(p.seq_interpro, ctx.summary(), p.seq_visualization, e["extend"],
-                                         p.assembly_dir, extra, ctx.cfg["augustus_species"],
-                                         ctx.cfg["augustus"]["extra_args"], int(ctx.cfg["augustus"]["workers"]))
+    sequences.extract_interpro_sequences(
+        p.seq_interpro, ctx.summary(), visualization_path=p.seq_visualization, extend=e["extend"],
+        assembly_dir=p.assembly_dir, number=extra, augustus_species=ctx.cfg["augustus_species"],
+        augustus_args=ctx.cfg["augustus"]["extra_args"], augustus_workers=int(ctx.cfg["augustus"]["workers"]))
 
 
 def step_clinker_data(ctx: Context) -> None:
@@ -241,11 +247,11 @@ def step_insertion_regions(ctx: Context) -> None:
     dropped: list[dict] = []
     refseq_sorted, _ = ctx.annotation_refseq()
     summary = insertions.analyze_sites(sites, augustus_sorted, gene_depth, p.bam, ctx.assemblies, ctx.cfg,
-                                       ctx.genome_num, dropped, refseq_sorted)
+                                       genome_num=ctx.genome_num, dropped_log=dropped, annotation_refseq=refseq_sorted)
     positions.save_json(summary, p.summary_json)
     os.makedirs(p.results, exist_ok=True)
     tables.write_dropped_regions(dropped, p.dropped_regions_tsv)
-    view._cache["summary"] = positions.load_json(p.summary_json)
+    view.set_summary(positions.load_json(p.summary_json))
 
 
 def step_insertion_tables(ctx: Context) -> None:
@@ -312,11 +318,12 @@ STEPS: list[Step] = [
          clean=lambda p: [p.depth_dir]),
     Step("regions", "candidate regions, flanks and allele groups", step_regions,
          lambda p: [p.summary_json, p.id_dict, p.dropped_regions_tsv], ["candidates", "flanks"]),
+    # "tables" has no settings of its own; it reruns whenever "regions" (or an earlier step) does
     Step("tables", "result tables and statistics", step_tables,
          lambda p: [p.region_genes_csv, p.final_candidates_xlsx, p.refseq_candidates_txt, p.statistics],
          clean=lambda p: [p.statistics]),
     Step("sequences", "sequences and AUGUSTUS for the clinker plots", step_sequences,
-         lambda p: [p.seq_visualization, os.path.join(p.state_dir, "random_state.pickle")],
+         lambda p: [p.seq_visualization, _random_state_file(p)],
          ["seed", "extraction", "augustus.extra_args"], clean=lambda p: [p.seq_visualization]),
     Step("clinker_plots", "clinker HTML plots", step_clinker_plots,
          lambda p: [p.clinker_results], ["clinker.identity_visualization"], clean=lambda p: [p.clinker_results]),

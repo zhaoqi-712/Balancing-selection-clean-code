@@ -27,17 +27,13 @@ import pysam
 from . import positions
 from .log import get_logger
 from .merge import by_id
+from .positions import accession_of
 
 log = get_logger("insertions")
 
 _CLIP = (4, 5)
 _QUERY_OPS = (0, 1, 7, 8)        # M, I, =, X: consume the query inside the alignment
 _REF_OPS = (0, 2, 3, 7, 8)       # M, D, N, =, X: consume the reference
-
-
-def accession_of(query_name: str) -> str:
-    parts = query_name.split("_")
-    return f"{parts[0]}_{parts[1]}"
 
 
 @dataclass
@@ -289,11 +285,7 @@ def analyze_sites(sites: list[Site], annotation_sorted: dict, gene_depth_data: l
                   annotation_refseq: dict | None = None) -> list[dict]:
     """Flank and group checks of ``positions.analyze_candidates`` for the candidate insertion sites.
     ``annotation_refseq`` (RefSeq genes, sorted) is used only to decide whether a site lies in a gene."""
-    fl = cfg["flanks"]
-    up_num, down_num = int(fl["upstream_genes"]), int(fl["downstream_genes"])
-    flank_cutoff = genome_num * fl["min_depth_fraction"]
-    minimal_alignment = genome_num * fl["min_alignment_fraction"]
-    minimal_group = genome_num * fl["min_group_fraction"]
+    settings = positions.FlankSettings.from_config(cfg, genome_num)
     minimal_carriers = genome_num * cfg["insertions"]["min_carrier_fraction"]
     feature_type = cfg["annotation"]["type_ref"]
     depth_by_id = by_id(gene_depth_data)
@@ -302,30 +294,27 @@ def analyze_sites(sites: list[Site], annotation_sorted: dict, gene_depth_data: l
     # most reference-balanced sites first, so that of two sites in one region the clearer one is kept
     order = sorted(sites, key=lambda s: (abs(len(s.reference) - genome_num / 2), s.seq, s.start))
     for site in order:
-        name, window = site_window(site, annotation_sorted, up_num, down_num, feature_type)
+        name, window = site_window(site, annotation_sorted, settings.up_num, settings.down_num, feature_type)
+        record = {"genomic_region": name, "seq_ID": site.seq, "start": site.start, "end": site.end}
 
-        def drop(reason, detail=""):
+        def drop(reason, detail="", record=record, site_name=site.name):
             dropped[reason] = dropped.get(reason, 0) + 1
-            dropped_log.append({"genomic_region": name, "seq_ID": site.seq, "start": site.start, "end": site.end,
-                                "reason": reason, "detail": f"site {site.name}; {detail}".rstrip("; ")})
+            dropped_log.append({**record, "reason": reason, "detail": f"site {site_name}; {detail}".rstrip("; ")})
 
         if name in seen:
             drop("same region as another site", f"kept site {seen[name]}")
             continue
-        if not window["upstream_position"] or not window["downstream_position"]:
-            side = "upstream" if not window["upstream_position"] else "downstream"
-            drop("at sequence end", f"no {side} flank genes")
-            continue
-        if not positions.flank_depth_ok(window, depth_by_id, flank_cutoff, fl["depth_rule"]):
-            drop("flank depth", f"mean flank depth < {flank_cutoff:.2f}")
+        problem = positions.window_problem(window, depth_by_id, settings)
+        if problem:
+            drop(*problem)
             continue
         reference = list(site.reference)
         reference_set = set(reference)
         divergent = [a for a in all_assemblies if a not in reference_set]
         alignment = positions.flank_alignments(window, bam_path, reference, divergent,
-                                               fl["min_read_length_fraction"])
-        loci = positions.group_loci(window, alignment, fl["max_interval_difference_pct"])
-        if not positions.group_sizes_ok(name, loci, minimal_alignment, minimal_group, drop):
+                                               settings.min_read_length_fraction)
+        loci = positions.group_loci(window, alignment, settings.max_difference_pct)
+        if not positions.group_sizes_ok(name, loci, settings.minimal_alignment, settings.minimal_group, drop):
             continue
         carriers = len(set(loci["diver_up_down_loci"]) & set(site.insertion))
         if carriers < minimal_carriers:

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import dataclass
 
 import pysam
 
@@ -39,6 +40,13 @@ def load_json(path: str):
 
 
 # --- alignments at one reference interval ---------------------------------------------------------
+
+def accession_of(contig_name: str) -> str:
+    """Assembly accession of a contig in the BAM file: its first two "_"-separated fields, e.g.
+    "GCA_000001.1" of "GCA_000001.1_ASM1v1_contig_7" (``download.prefix_fasta_headers`` adds that prefix)."""
+    parts = contig_name.split("_")
+    return f"{parts[0]}_{parts[1]}"
+
 
 def read_coordinate(read, position: int) -> int:
     """Coordinate on the (assembly) query sequence that aligns to reference ``position``."""
@@ -88,8 +96,7 @@ def alignments_at(bam_path: str, seq: str, start: int, end: int, full_cover: boo
             if full_cover and (read.reference_start > start or read.reference_end < end):
                 continue
             name_all = read.query_name
-            name_parse = name_all.split("_")
-            accession = name_parse[0] + "_" + name_parse[1]
+            accession = accession_of(name_all)
             if not read.is_reverse:
                 orientation = "forward"
                 c_start = read_coordinate(read, start)
@@ -207,8 +214,7 @@ def covered_assemblies(bam_path: str, seq: str, start: int, end: int, min_covera
                 continue
             a, b = max(read.reference_start, lo), min(read.reference_end, hi)
             if a < b:
-                parts = read.query_name.split("_")
-                spans.setdefault(f"{parts[0]}_{parts[1]}", []).append((a, b))
+                spans.setdefault(accession_of(read.query_name), []).append((a, b))
     length = hi - lo
     result = []
     for accession, intervals in spans.items():
@@ -228,10 +234,6 @@ def covered_assemblies(bam_path: str, seq: str, start: int, end: int, min_covera
 
 def region_alignments(window: dict, bam_path: str, all_assemblies: list[str], min_length_fraction: float,
                       group_by: str = "region", min_coverage: float = 0.9) -> dict:
-    def at(pos):
-        return alignments_at(bam_path, pos["seq_ID"], pos["start"], pos["end"],
-                             min_length_fraction=min_length_fraction)
-
     region = window["position"]
     if group_by == "region":
         region_info = alignments_at(bam_path, region["seq_ID"], region["start"], region["end"],
@@ -241,14 +243,8 @@ def region_alignments(window: dict, bam_path: str, all_assemblies: list[str], mi
         involved = covered_assemblies(bam_path, region["seq_ID"], region["start"], region["end"], min_coverage)
     else:
         raise ValueError(f"unknown grouping rule '{group_by}'; use one of {GROUP_RULES}")
-    return {
-        "position_assembly": {
-            "involved_assembly": involved,
-            "uninvolved_assembly": not_aligned_assemblies(involved, all_assemblies),
-        },
-        "upstream_position_assembly": [at(p) for p in window["upstream_position"]],
-        "downstream_position_assembly": [at(p) for p in window["downstream_position"]],
-    }
+    return flank_alignments(window, bam_path, involved, not_aligned_assemblies(involved, all_assemblies),
+                            min_length_fraction)
 
 
 def _presence(assembly: str, alignments: list[dict]) -> list[bool]:
@@ -365,6 +361,46 @@ def group_sizes_ok(name: str, loci: dict, minimal_alignment: float, minimal_grou
     return True
 
 
+@dataclass(frozen=True)
+class FlankSettings:
+    """The ``flanks`` settings of a run, with the fractions of N turned into numbers of assemblies."""
+    up_num: int
+    down_num: int
+    flank_cutoff: float          # minimum mean flank depth
+    depth_rule: str              # "either" or "both"
+    minimal_alignment: float     # minimum assemblies with usable flanks on both sides
+    minimal_group: float         # minimum size of each allele group
+    min_read_length_fraction: float
+    max_difference_pct: float
+    group_by: str
+    group_min_coverage: float
+
+    @classmethod
+    def from_config(cls, cfg: dict, genome_num: int) -> "FlankSettings":
+        fl = cfg["flanks"]
+        # thesis code: flank depth cutoff = depth.lower_fraction x N, group minimum = min_alignment_fraction x N
+        # / 3. Both are separate settings now (defaults 0.2 and 0.1 give the same numbers).
+        return cls(up_num=int(fl["upstream_genes"]), down_num=int(fl["downstream_genes"]),
+                   flank_cutoff=genome_num * fl["min_depth_fraction"], depth_rule=fl["depth_rule"],
+                   minimal_alignment=genome_num * fl["min_alignment_fraction"],
+                   minimal_group=genome_num * fl["min_group_fraction"],
+                   min_read_length_fraction=fl["min_read_length_fraction"],
+                   max_difference_pct=fl["max_interval_difference_pct"], group_by=fl["group_by"],
+                   group_min_coverage=fl["group_min_coverage"])
+
+
+def window_problem(window: dict, gene_depth_by_id: dict, settings: FlankSettings) -> tuple[str, str] | None:
+    """(reason, detail) when a flank window cannot be used: no flank genes on one side (the region is at a
+    sequence end) or the mean flank depth is too low; None when it can be used."""
+    if not window["upstream_position"] or not window["downstream_position"]:
+        side = "upstream" if not window["upstream_position"] else "downstream"
+        return "at sequence end", f"no {side} flank genes"
+    if not flank_depth_ok(window, gene_depth_by_id, settings.flank_cutoff, settings.depth_rule):
+        sides = "on both sides" if settings.depth_rule == "either" else "on at least one side"
+        return "flank depth", f"mean flank depth < {settings.flank_cutoff:.2f} {sides}"
+    return None
+
+
 def flank_alignments(window: dict, bam_path: str, involved: list[str], uninvolved: list[str],
                      min_length_fraction: float) -> dict:
     """Same structure as ``region_alignments``, with the two allele groups given."""
@@ -383,14 +419,7 @@ def analyze_candidates(candidate_merge: dict, annotation_sorted: dict, gene_dept
                        dropped_log: list | None = None) -> list[dict]:
     """Run the flank analysis for every merged candidate region; returns the kept regions. Regions that
     are dropped are appended to ``dropped_log`` with the reason (phase 3)."""
-    fl = cfg["flanks"]
-    up_num, down_num = int(fl["upstream_genes"]), int(fl["downstream_genes"])
-    # thesis code: flank depth cutoff = depth.lower_fraction x N, group minimum = min_alignment_fraction x N / 3.
-    # Both are separate settings now (defaults 0.2 and 0.1 give the same numbers).
-    flank_cutoff = genome_num * fl["min_depth_fraction"]
-    depth_rule = fl["depth_rule"]
-    minimal_alignment = genome_num * fl["min_alignment_fraction"]
-    minimal_group = genome_num * fl["min_group_fraction"]
+    settings = FlankSettings.from_config(cfg, genome_num)
     feature_type = cfg["annotation"]["type_ref"]   # stored as "type" (thesis code passes the RefSeq type)
     depth_by_id = by_id(gene_depth_data)
 
@@ -401,32 +430,27 @@ def analyze_candidates(candidate_merge: dict, annotation_sorted: dict, gene_dept
     for seq_id, candidates in candidate_merge.items():
         for candidate in candidates:
             name = candidate["region_name"]
+            record = {"genomic_region": name, "seq_ID": seq_id, "start": candidate["start"], "end": candidate["end"]}
 
-            def drop(reason, detail=""):
+            def drop(reason, detail="", record=record):
                 dropped[reason] = dropped.get(reason, 0) + 1
-                dropped_log.append({"genomic_region": name, "seq_ID": seq_id, "start": candidate["start"],
-                                    "end": candidate["end"], "reason": reason, "detail": detail})
+                dropped_log.append({**record, "reason": reason, "detail": detail})
 
             window = flank_window(seq_id, candidate["start"], candidate["end"], annotation_sorted,
-                                  up_num, down_num, feature_type, candidate.get("start_gene"),
+                                  settings.up_num, settings.down_num, feature_type, candidate.get("start_gene"),
                                   candidate.get("end_gene"))
             if window is None:
                 drop("not found in annotation")
                 continue
-            if not window["upstream_position"] or not window["downstream_position"]:
-                side = "upstream" if not window["upstream_position"] else "downstream"
-                log.info("%s dropped: no %s flank genes (region at the end of %s)", name, side, seq_id)
-                drop("at sequence end", f"no {side} flank genes")
+            problem = window_problem(window, depth_by_id, settings)
+            if problem:
+                log.info("%s dropped: %s (%s)", name, *problem)
+                drop(*problem)
                 continue
-            if not flank_depth_ok(window, depth_by_id, flank_cutoff, depth_rule):
-                sides = "on both sides" if depth_rule == "either" else "on at least one side"
-                log.info("%s dropped: flank depth below %.2f", name, flank_cutoff)
-                drop("flank depth", f"mean flank depth < {flank_cutoff:.2f} {sides}")
-                continue
-            alignment = region_alignments(window, bam_path, all_assemblies, fl["min_read_length_fraction"],
-                                          fl["group_by"], fl["group_min_coverage"])
-            loci = group_loci(window, alignment, fl["max_interval_difference_pct"])
-            if not group_sizes_ok(name, loci, minimal_alignment, minimal_group, drop):
+            alignment = region_alignments(window, bam_path, all_assemblies, settings.min_read_length_fraction,
+                                          settings.group_by, settings.group_min_coverage)
+            loci = group_loci(window, alignment, settings.max_difference_pct)
+            if not group_sizes_ok(name, loci, settings.minimal_alignment, settings.minimal_group, drop):
                 continue
             summary.append({"region_name": name, "position_info": window, "up_down_loci": loci})
 
