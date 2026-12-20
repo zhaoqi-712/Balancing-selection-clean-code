@@ -1,8 +1,11 @@
-# Reads mode (test branch): A. fumigatus Illumina samples against Af293, haploid. Runs to the candidate genes.
-# Fill in base_path and reads.samples (e.g. from scripts/reads/download_sra.sh).
-species: aspergillus_fumigatus_reads
+# Reads mode (test branch): 31 A. fumigatus strains that have both an NCBI assembly (phase 4 n100 list) and
+# Illumina WGS runs in SRA (data/reads/aspergillus_fumigatus_runs.tsv), against Af293, haploid. Runs to the
+# candidate genes. Sample IDs are the assembly accessions, so the results line up with
+# config/aspergillus_fumigatus_reads31_assemblies.yml (the same 31 strains in the assembly mode).
+# Reads: bash scripts/reads/download_sra.sh data/reads/aspergillus_fumigatus_runs.tsv <reads dir> 8
+species: aspergillus_fumigatus_reads31
 augustus_species: aspergillus_fumigatus
-base_path: /scratch/martinlab/zhaoqi/balsel_reads
+base_path: /scratch/martinlab/zhaoqi/balancing_selection/reads
 reference_genome: GCF_000002655.1
 input_type: reads
 reads:

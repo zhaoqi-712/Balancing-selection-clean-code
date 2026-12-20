@@ -1,8 +1,10 @@
-# Reads mode (test branch): D. melanogaster against dm6 (RefSeq GCF_000001215.4), diploid. Public lines are mostly
-# inbred, so the samples are artificial F1s of two lines (scripts/reads/make_f1.sh). Runs to the candidate genes.
-species: drosophila_melanogaster_reads
+# Reads mode (test branch): 12 artificial F1s of 24 DGRP inbred lines (data/reads/drosophila_melanogaster_f1_pairs.tsv)
+# against dm6 (RefSeq GCF_000001215.4), diploid. Runs to the candidate genes.
+# Reads: bash scripts/reads/download_sra.sh data/reads/drosophila_melanogaster_runs.tsv <lines dir> 8
+# F1s:   bash scripts/reads/make_f1.sh data/reads/drosophila_melanogaster_f1_pairs.tsv <lines dir>/samples.tsv <f1 dir>
+species: drosophila_melanogaster_f1_reads
 augustus_species: fly
-base_path: /scratch/martinlab/zhaoqi/balsel_reads
+base_path: /scratch/martinlab/zhaoqi/balancing_selection/reads
 reference_genome: GCF_000001215.4
 input_type: reads
 reads:

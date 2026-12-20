@@ -1,0 +1,11 @@
+# Reads mode (test branch): the 24 DGRP parent lines on their own, as haploid (inbred lines are nearly homozygous).
+# Gives the expected genotype of every F1 (parent1 + parent2) for config/drosophila_melanogaster_reads.yml.
+species: drosophila_melanogaster_parents_reads
+augustus_species: fly
+base_path: /scratch/martinlab/zhaoqi/balancing_selection/reads
+reference_genome: GCF_000001215.4
+input_type: reads
+reads:
+  samples: /scratch/martinlab/zhaoqi/reads/drosophila_melanogaster/lines/samples.tsv
+  ploidy: 1
+  threads: 8

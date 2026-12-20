@@ -1,0 +1,10 @@
+# Assembly mode on the same 31 strains as config/aspergillus_fumigatus_reads.yml, for a direct comparison of the
+# candidate genes (run with --to-step tables, or to the end).
+species: aspergillus_fumigatus_reads31_assemblies
+reference_genome: GCF_000002655.1
+augustus_species: aspergillus_fumigatus
+base_path: /scratch/martinlab/zhaoqi/balancing_selection/reads
+assembly_list: data/accessions/aspergillus_fumigatus_reads31.txt
+seed: 42
+interpro:
+  enabled: false
