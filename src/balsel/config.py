@@ -84,7 +84,13 @@ def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
     cfg["base_path"] = os.path.abspath(cfg["base_path"])
     if cfg["reference_source"] == "local" and not cfg["reference_genome"]:
         cfg["reference_genome"] = LOCAL_REFERENCE_NAME
-    if cfg["assembly_source"] == "local":
+    if cfg["input_type"] == "reads":
+        cfg["reads"]["samples"] = os.path.abspath(cfg["reads"]["samples"])
+        if not os.path.isfile(cfg["reads"]["samples"]):
+            raise ConfigError(f"reads.samples: file not found: {cfg['reads']['samples']}")
+        if cfg["reads"]["fastp_args"] is None:
+            cfg["reads"]["fastp_args"] = []
+    elif cfg["assembly_source"] == "local":
         cfg["assembly_folder"] = os.path.abspath(cfg["assembly_folder"])
         if not os.path.isdir(cfg["assembly_folder"]):
             raise ConfigError(f"assembly_folder: folder not found: {cfg['assembly_folder']}")
@@ -94,7 +100,8 @@ def load_config(path: str | None = None, overrides: dict | None = None) -> dict:
         )
     elif not cfg["assembly_list"]:
         cfg["assembly_list"] = os.path.join(cfg["base_path"], "genome_accessions", f"{cfg['species']}.txt")
-    cfg["assembly_list"] = os.path.abspath(cfg["assembly_list"])
+    if cfg["assembly_list"]:
+        cfg["assembly_list"] = os.path.abspath(cfg["assembly_list"])
     for key in ("reference_fasta", "reference_gff"):
         if cfg[key]:
             cfg[key] = os.path.abspath(cfg[key])
@@ -130,7 +137,11 @@ def validate(cfg: dict) -> None:
             "reference_source: local needs reference_fasta and reference_gff (paths to the "
             "genome FASTA and its GFF3 annotation)"
         )
-    if cfg["assembly_source"] == "ncbi":
+    if cfg["input_type"] not in ("assemblies", "reads"):
+        raise ConfigError("input_type must be 'assemblies' or 'reads'")
+    if cfg["input_type"] == "reads":
+        _validate_reads(cfg)
+    elif cfg["assembly_source"] == "ncbi":
         if cfg["assembly_folder"]:
             raise ConfigError("assembly_folder is a local folder: set assembly_source: local")
     else:
@@ -181,6 +192,38 @@ def validate(cfg: dict) -> None:
             raise ConfigError(f"{section}.extra_args must be a list of strings, e.g. [--genemodel=complete]")
 
 
+def _validate_reads(cfg: dict) -> None:
+    """Check the settings of the reads mode (``input_type: reads``).
+
+    Args:
+        cfg: the merged settings.
+
+    Raises:
+        ConfigError: with a message that names the wrong setting.
+    """
+    r = cfg["reads"]
+    if not r["samples"]:
+        raise ConfigError("input_type: reads needs reads.samples, a TSV with the columns sample, r1, r2")
+    if r["ploidy"] not in (1, 2):
+        raise ConfigError("reads.ploidy must be 1 or 2")
+    if r["aligner"] not in ("bwa-mem2", "minimap2"):
+        raise ConfigError("reads.aligner must be 'bwa-mem2' or 'minimap2'")
+    if int(r["threads"]) < 1:
+        raise ConfigError("reads.threads must be >= 1")
+    if not 0 < float(r["max_copy_deviation"]) <= 0.5:
+        raise ConfigError("reads.max_copy_deviation must be > 0 and <= 0.5")
+    for key in ("min_mapped_fraction", "call_min_fraction"):
+        if not 0 <= float(r[key]) <= 1:
+            raise ConfigError(f"reads.{key} must be between 0 and 1")
+    for key in ("fastp", "mark_duplicates"):
+        if not isinstance(r[key], bool):
+            raise ConfigError(f"reads.{key} must be true or false")
+    if cfg["assembly_folder"] or cfg["assembly_source"] != "ncbi":
+        raise ConfigError(
+            "input_type: reads takes the samples from reads.samples; remove the assembly settings"
+        )
+
+
 def config_hash(cfg: dict) -> str:
     """Stable hash of the settings, used to tell whether a finished step is still valid.
 
@@ -198,6 +241,7 @@ def config_hash(cfg: dict) -> str:
     data.get("augustus", {}).pop("parallel_reference_runs", None)
     data.get("augustus", {}).pop("workers", None)
     data.get("alignment", {}).pop("minimap2_threads", None)
+    data.get("reads", {}).pop("threads", None)
     text = json.dumps(data, sort_keys=True, default=str)
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 

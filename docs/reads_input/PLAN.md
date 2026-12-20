@@ -1,4 +1,6 @@
-# 用 Illumina raw reads 作为输入：整体结构与计划（v3，待审阅）
+# 用 Illumina raw reads 作为输入：整体结构与计划（v4）
+
+v4 改动：按你的决定，第一阶段只做到“深度异常区域重叠的候选基因”这一步（R1 + R2 的候选基因部分，见第 7 节）。侧翼和分组检查（3.4 后半）、插入（3.5）、组装与 clinker/InterPro（第 4 节）都暂缓，等检测部分在真实数据上验证后再定。R1 已实现，结果见 [R1_results.md](R1_results.md)。
 
 v3 改动：表征用方案 A（只组装抽中的样本）；RNA-seq 先不做；真实测试数据定为烟曲霉（单倍体）和果蝇 *Drosophila melanogaster*（二倍体）。
 
@@ -168,12 +170,9 @@ RNA-seq 的覆盖反映的是**表达量**而不是基因“有没有”，所�
 
 | 阶段 | 内容 | 验收标准 |
 |---|---|---|
-| R1 | 配置开关、样本表、`reads_qc`、`reads_map`、`sample_coverage`、`presence` | 模拟数据上“样本覆盖数”轨道与 assembly 模式的 `genomecov` 深度高度一致 |
-| R2 | 复用 `depth`、改 `regions` 的分组和锚点规则、每样本状态矩阵 | 模拟数据找到与 assembly 模式相同的 MAT1-2 区域和分组 |
-| R3 | 断点检测与插入站点 | 在模拟插入上检出；与 assembly 模式插入结果对比 |
-| R4 | `assemble_selected` + 复用 clinker / InterPro | 模拟数据出 clinker 图，分化组基因与 assembly 模式一致 |
-| R5 | 真实数据（集群）与报告 | 烟曲霉：6 个已知位点的检出情况与 N = 50 assembly 结果对比；果蝇：人工 F1 的基因型判定与两个亲本系一致 |
-| R6（可选） | 局部组装（方案 B）、SNP 杂合辅助 | 视 R5 结果决定 |
+| R1（已完成） | 配置开关、样本表、`reads_qc`、`reads_map`、`reads_coverage`、`reads_presence`、`depth`、`reads_candidates` | 模拟数据上“样本覆盖数”与 assembly 模式深度一致；候选基因相同（已通过，见 R1_results.md） |
+| R1-服务器 | 烟曲霉（单倍体）和果蝇人工 F1（二倍体）真实数据跑到候选基因 | 烟曲霉：6 个已知位点的候选基因是否出现；果蝇：F1 基因型与亲本系一致 |
+| 暂缓 | 侧翼与分组检查、插入、组装与 clinker/InterPro | 等 R1-服务器的结果再决定 |
 
 新增依赖：fastp、bwa-mem2、mosdepth、SPAdes（或 MEGAHIT）、wgsim（测试用）；都在 bioconda，单独放在 `envs/reads.yml`，不影响现有环境。
 

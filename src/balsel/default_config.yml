@@ -7,6 +7,28 @@ species: null              # e.g. aspergillus_fumigatus; also the name of the ou
 augustus_species: null     # AUGUSTUS species name, e.g. aspergillus_fumigatus
 base_path: null            # outputs go to <base_path>/<species>/
 
+# --- input type (test branch) ----------------------------------------------------------------------
+input_type: assemblies     # "assemblies": genome assemblies (the method of the thesis); "reads": Illumina
+                           # reads per sample (reads section below). The reads mode stops at the candidate
+                           # genes and regions; the assembly settings are not used then.
+
+reads:
+  samples: null            # TSV with header "sample  r1  r2" (r2 empty for single-end); relative paths are
+                           # relative to the table's folder
+  ploidy: 1                # 1 (haploid) or 2 (diploid/dikaryon); N = kept samples x ploidy (copies)
+  fastp: true              # trim adapters and low-quality bases with fastp before mapping
+  fastp_args: []           # extra fastp options
+  aligner: bwa-mem2        # "bwa-mem2" or "minimap2" (-ax sr)
+  threads: 4               # threads for fastp, the aligner, samtools and mosdepth
+  mark_duplicates: true    # samtools markdup; duplicates are not counted in the depth
+  min_mapq: 20             # reads with a lower mapping quality are not counted in the depth
+  max_copy_deviation: 0.3  # a base is "ambiguous" when depth / median x ploidy is further than this from a
+                           # whole copy number (reported in the sample QC table only)
+  min_median_depth: 10     # samples with a lower median depth are left out of N
+  min_mapped_fraction: 0.5 # samples with a lower fraction of mapped reads are left out of N
+  call_min_fraction: 0.8   # per-sample genotype of a candidate gene: the copy number of at least this
+                           # fraction of its bases, otherwise "mixed"
+
 # --- reference genome: from NCBI or from local files ------------------------------------------------
 reference_source: ncbi     # "ncbi": download reference_genome; "local": use reference_fasta + reference_gff
 reference_genome: null     # ncbi: RefSeq (GCF_) accession with a GFF3 annotation, e.g. GCF_000002655.1;

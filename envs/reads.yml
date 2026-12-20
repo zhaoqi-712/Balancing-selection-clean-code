@@ -1,0 +1,14 @@
+# Extra tools for the reads mode (input_type: reads, test branch). Use next to balsel-legacy (Python, samtools,
+# bedtools) and balsel-augustus:  micromamba create -f envs/reads.yml
+name: balsel-reads
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - fastp
+  - bwa-mem2
+  - minimap2
+  - samtools
+  - mosdepth
+  - sra-tools   # fasterq-dump, for scripts/reads/download_sra.sh
+  - wgsim       # simulated reads, for tests only

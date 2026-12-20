@@ -56,6 +56,10 @@ class Context:
         self.genome_num = len(self.assemblies)
         self._cache: dict = {}
 
+    def describe_n(self) -> str:
+        """N for the log, e.g. "N = 11 assemblies"."""
+        return f"N = {self.genome_num} assemblies"
+
     @property
     def lower_limit(self) -> float:
         """Lower end of the depth window: N x ``depth.lower_fraction``."""
@@ -919,7 +923,16 @@ def run_pipeline(
     Returns:
         [(step name, "ran" | "skipped" | "disabled" | "would run (...)")].
     """
-    if cfg["assembly_source"] == "local":
+    steps, step_names, context_class = STEPS, STEP_NAMES, Context
+    if cfg.get("input_type") == "reads":  # test branch: Illumina reads instead of assemblies
+        from . import reads_pipeline
+
+        steps, step_names, context_class = (
+            reads_pipeline.READS_STEPS,
+            reads_pipeline.READS_STEP_NAMES,
+            reads_pipeline.ReadsContext,
+        )
+    elif cfg["assembly_source"] == "local":
         pairs = download.write_local_assembly_list(
             cfg["assembly_folder"],
             cfg["assembly_list"],
@@ -932,25 +945,25 @@ def run_pipeline(
             pairs[0][0],
             pairs[-1][0],
         )
-    ctx = Context(cfg)
+    ctx = context_class(cfg)
     p = ctx.paths
     os.makedirs(p.state_dir, exist_ok=True)
     for name in (from_step, to_step):
-        if name and name not in STEP_NAMES:
-            raise ValueError(f"unknown step '{name}'; steps: {', '.join(STEP_NAMES)}")
-    start_idx = STEP_NAMES.index(from_step) if from_step else 0
-    end_idx = STEP_NAMES.index(to_step) if to_step else len(STEPS) - 1
+        if name and name not in step_names:
+            raise ValueError(f"unknown step '{name}'; steps: {', '.join(step_names)}")
+    start_idx = step_names.index(from_step) if from_step else 0
+    end_idx = step_names.index(to_step) if to_step else len(steps) - 1
     log.info(
-        "balsel %s; species %s; N = %d assemblies; outputs in %s",
+        "balsel %s; species %s; %s; outputs in %s",
         __version__,
         cfg["species"],
-        ctx.genome_num,
+        ctx.describe_n(),
         p.main,
     )
 
     report = []
     rerun_rest = force
-    for idx, step in enumerate(STEPS):
+    for idx, step in enumerate(steps):
         if idx > end_idx:
             break
         if not step.enabled(cfg):

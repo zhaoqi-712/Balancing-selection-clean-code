@@ -1,0 +1,11 @@
+# Reads mode (test branch): D. melanogaster against dm6 (RefSeq GCF_000001215.4), diploid. Public lines are mostly
+# inbred, so the samples are artificial F1s of two lines (scripts/reads/make_f1.sh). Runs to the candidate genes.
+species: drosophila_melanogaster_reads
+augustus_species: fly
+base_path: /scratch/martinlab/zhaoqi/balsel_reads
+reference_genome: GCF_000001215.4
+input_type: reads
+reads:
+  samples: /scratch/martinlab/zhaoqi/reads/drosophila_melanogaster/f1/samples.tsv
+  ploidy: 2
+  threads: 8

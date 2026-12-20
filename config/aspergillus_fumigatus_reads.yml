@@ -1,0 +1,11 @@
+# Reads mode (test branch): A. fumigatus Illumina samples against Af293, haploid. Runs to the candidate genes.
+# Fill in base_path and reads.samples (e.g. from scripts/reads/download_sra.sh).
+species: aspergillus_fumigatus_reads
+augustus_species: aspergillus_fumigatus
+base_path: /scratch/martinlab/zhaoqi/balsel_reads
+reference_genome: GCF_000002655.1
+input_type: reads
+reads:
+  samples: /scratch/martinlab/zhaoqi/reads/aspergillus_fumigatus/samples.tsv
+  ploidy: 1
+  threads: 8
