@@ -39,7 +39,7 @@ v2 改动（按你的回复）：单倍体和二倍体从第一版起都支持�
   │
   ├─ reads_qc ........ fastp：去接头、修剪低质量、过滤短 reads，输出质控报告
   ├─ reads_map ....... 每个样本单独 bwa-mem2 → 排序 → 标记重复 → 建索引（每样本一个 BAM）
-  ├─ sample_coverage . 每个样本：mosdepth 算覆盖；用全基因组中位深度归一化；
+  ├─ sample_coverage . 每个样本：mosdepth 算覆盖；和本样本自己的中位深度比较；
   │                    把每个碱基分成 absent / half / present 三态（BED 区间）
   ├─ sample_breaks ... 每个样本：soft-clip / 分裂比对 / 不一致配对 → 插入、缺失断点
   ├─ presence ........ 汇总所有样本 → “样本覆盖数”轨道（格式同 genomecov -d），
